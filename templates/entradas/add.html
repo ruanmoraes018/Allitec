@@ -15,10 +15,9 @@
         <form method="POST" id="createForm" class="orcamentoForm" enctype="multipart/form-data">
             {% csrf_token %}
             {% if form %}
+                {% load custom_filters %}
                 {% if error_messages %}
-                    <div id="toast-messages" data-messages='[
-                        {"text": "{% for message in error_messages %}{{ message }}<br>{% endfor %}", "tag": "error"}
-                    ]'></div>
+                    <div id="toast-messages" data-messages="{{ error_messages|toast_json }}"></div>
                 {% endif %}
                 <div class="card" style="margin: 0;">
                     <div class="card-header">

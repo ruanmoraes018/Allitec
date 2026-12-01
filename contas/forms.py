@@ -88,13 +88,13 @@ class UsuarioCadastroForm(forms.ModelForm):
         if not self.empresa and self.instance and self.instance.pk and self.instance.empresa:
             self.empresa = self.instance.empresa
         if self.empresa:
-            filiais_ativas = Filial.objects.filter(vinc_emp=self.empresa, situacao="Ativa")
+            filiais_ativas = Filial.objects.filter(empresa=self.empresa, situacao="Ativa")
             self.fields["filial_user"].choices = [("", "Escolha uma opção"), *[(str(f.codigo), f.fantasia.upper()) for f in filiais_ativas]]
-            vendedores = Vendedor.objects.filter(vinc_emp=self.empresa)
+            vendedores = Vendedor.objects.filter(empresa=self.empresa)
             self.fields['vendedor'].choices = [('', 'Escolha uma opção')] + [(str(v.codigo), v.fantasia.upper()) for v in vendedores]
-            self.fields["formas_pagamento"].queryset = FormaPgto.objects.filter(vinc_emp=self.empresa, situacao="Ativo")
-            self.fields["tabelas_preco"].queryset = TabelaPreco.objects.filter(vinc_emp=self.empresa)
-            self.fields["filiais_permitidas"].queryset = Filial.objects.filter(vinc_emp=self.empresa, situacao="Ativa")
+            self.fields["formas_pagamento"].queryset = FormaPgto.objects.filter(empresa=self.empresa, situacao="Ativo")
+            self.fields["tabelas_preco"].queryset = TabelaPreco.objects.filter(empresa=self.empresa)
+            self.fields["filiais_permitidas"].queryset = Filial.objects.filter(empresa=self.empresa, situacao="Ativa")
             if self.instance and self.instance.pk and self.instance.filial_user:
                 self.initial["filial_user"] = str(self.instance.filial_user.codigo)
                 if self.instance.vendedor: self.initial['vendedor'] = str(self.instance.vendedor.codigo)
@@ -121,7 +121,7 @@ class UsuarioCadastroForm(forms.ModelForm):
         codigo_enviado = self.cleaned_data.get('filial_user')
         if not codigo_enviado: raise forms.ValidationError("Por favor, selecione uma filial.")
         if not self.empresa: raise forms.ValidationError("Erro: empresa não definida no formulário.")
-        try: filial = Filial.objects.get(codigo=codigo_enviado, vinc_emp=self.empresa)
+        try: filial = Filial.objects.get(codigo=codigo_enviado, empresa=self.empresa)
         except Filial.DoesNotExist: raise forms.ValidationError("A filial selecionada não existe para a sua empresa.")
         if filial.situacao != 'Ativa': raise forms.ValidationError("A filial selecionada não está ativa.")
         # Retornamos o objeto Filial completo. O Django vai saber salvar no banco!
@@ -150,13 +150,13 @@ class UsuarioCadastroForm(forms.ModelForm):
             # Permissões
             user.user_permissions.set(self.cleaned_data.get("permissoes", []))
             # Filiais
-            if self.opfilial == "1": user.filiais_permitidas.set(Filial.objects.filter(vinc_emp=self.empresa, situacao="Ativa"))
+            if self.opfilial == "1": user.filiais_permitidas.set(Filial.objects.filter(empresa=self.empresa, situacao="Ativa"))
             else: user.filiais_permitidas.set(self.cleaned_data.get("filiais_permitidas", []))
             # Formas de pagamento
-            if self.opformas == "1": user.formas_pagamento.set(FormaPgto.objects.filter(vinc_emp=self.empresa, situacao="Ativo"))
+            if self.opformas == "1": user.formas_pagamento.set(FormaPgto.objects.filter(empresa=self.empresa, situacao="Ativo"))
             else: user.formas_pagamento.set(self.cleaned_data.get("formas_pagamento", []))
             # Tabelas de preço
-            if self.optabelas == "1": user.tabelas_preco.set(TabelaPreco.objects.filter(vinc_emp=self.empresa))
+            if self.optabelas == "1": user.tabelas_preco.set(TabelaPreco.objects.filter(empresa=self.empresa))
             else: user.tabelas_preco.set(self.cleaned_data.get("tabelas_preco", []))
         return user
 
@@ -165,14 +165,14 @@ class UsuarioCadastroForm(forms.ModelForm):
         formas = []
         for codigo in cleaned_data["formas_pagamento"]:
             try:
-                formas.append(FormaPgto.objects.get(codigo=codigo,vinc_emp=self.empresa))
+                formas.append(FormaPgto.objects.get(codigo=codigo,empresa=self.empresa))
             except FormaPgto.DoesNotExist:
                 self.add_error("formas_pagamento","Forma de pagamento inválida.")
         cleaned_data["formas_pagamento"] = formas
         tabelas = []
         for codigo in cleaned_data["tabelas_preco"]:
             try:
-                tabelas.append(TabelaPreco.objects.get(codigo=codigo,vinc_emp=self.empresa))
+                tabelas.append(TabelaPreco.objects.get(codigo=codigo,empresa=self.empresa))
             except TabelaPreco.DoesNotExist:
                 self.add_error("tabelas_preco","Tabela de preço inválida.")
         cleaned_data["tabelas_preco"] = tabelas
@@ -181,7 +181,7 @@ class UsuarioCadastroForm(forms.ModelForm):
 
         if vendedor:
             if isinstance(vendedor, Vendedor):
-                if vendedor.vinc_emp_id != self.empresa.codigo:
+                if vendedor.empresa_id != self.empresa.codigo:
                     self.add_error(
                         "vendedor",
                         "Vendedor inválido para esta empresa."
@@ -190,7 +190,7 @@ class UsuarioCadastroForm(forms.ModelForm):
                 try:
                     cleaned_data["vendedor"] = Vendedor.objects.get(
                         codigo=vendedor,
-                        vinc_emp=self.empresa
+                        empresa=self.empresa
                     )
                 except Vendedor.DoesNotExist:
                     self.add_error(
@@ -199,7 +199,7 @@ class UsuarioCadastroForm(forms.ModelForm):
                     )
         # Proteção da filial
         filial = cleaned_data.get("filial_user")
-        if filial and filial.vinc_emp_id != self.empresa.id:
+        if filial and filial.empresa_id != self.empresa.id:
             self.add_error("filial_user","Filial inválida para esta empresa.")
         try:
             cleaned_data["desconto_maximo"] = parse_decimal(cleaned_data.get("desconto_maximo"))

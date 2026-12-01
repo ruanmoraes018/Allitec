@@ -48,7 +48,7 @@ def lista_produtos(request):
         filial_estoque = getattr(filial_user, 'estoque', None)
         if filial_estoque:
             estoque_padrao = filial_estoque.estoque_padrao
-    produtos_qs = Produto.objects.filter(vinc_emp=empresa)
+    produtos_qs = Produto.objects.filter(empresa=empresa)
     if ordem == '0': produtos_qs = produtos_qs.order_by('desc_prod')
     elif ordem == '1': produtos_qs = produtos_qs.order_by('codigo')
     else: produtos_qs = produtos_qs.order_by(ordem)
@@ -75,7 +75,7 @@ def lista_produtos(request):
     produtos_ids = [p.codigo for p in produtos_qs]
     saldos_map = {}
     estoque_padrao_map = {}
-    saldos = (SaldoEstoque.objects.filter(produto__codigo__in=produtos_ids,produto__vinc_emp=empresa,estoque__empresa=empresa,).select_related('estoque','estoque__filial',))
+    saldos = (SaldoEstoque.objects.filter(produto__codigo__in=produtos_ids,produto__empresa=empresa,estoque__empresa=empresa,).select_related('estoque','estoque__filial',))
     for saldo in saldos:
         filial = saldo.estoque.filial
         # Todos os saldos do produto
@@ -87,15 +87,15 @@ def lista_produtos(request):
             estoque_padrao_map[saldo.produto.codigo] = float(saldo.quantidade or 0)
     tabelas_map = {}
     if produtos_ids:
-        tabelas = (ProdutoTabela.objects.filter(produto__codigo__in=produtos_ids, produto__vinc_emp=empresa).select_related('tabela'))
+        tabelas = (ProdutoTabela.objects.filter(produto__codigo__in=produtos_ids, produto__empresa=empresa).select_related('tabela'))
         for tab in tabelas:
             tabelas_map.setdefault(tab.produto.codigo,[]).append({"id":tab.tabela.codigo,"descricao":tab.tabela.descricao if tab.tabela else str(tab),"vl_prod": float(tab.vl_prod)})
     for p in produtos_qs:
         p.tab_conv = tabelas_map.get(p.codigo, [])
         p.estoque_prod = estoque_padrao_map.get(p.codigo, 0)
-    marcas = Marca.objects.filter(vinc_emp=empresa)
-    grupos = Grupo.objects.filter(vinc_emp=empresa)
-    unidades = Unidade.objects.filter(vinc_emp=empresa)
+    marcas = Marca.objects.filter(empresa=empresa)
+    grupos = Grupo.objects.filter(empresa=empresa)
+    unidades = Unidade.objects.filter(empresa=empresa)
     return render(request,'produtos/lista.html',{'produtos':produtos_qs,'s': s,'tp':tp,'sit':sit,'ordem':ordem,'marca':marca,'marcas':marcas,'grupo':grupo,'grupos':grupos,
         'unidades':unidades, 'unid': unid, 'reg': reg, 'tp_produto': tp_produto
     })
@@ -103,7 +103,7 @@ def lista_produtos(request):
 @login_required
 def saldos_estoque_produto(request, codigo):
     empresa = request.user.empresa
-    produto = (Produto.objects.filter(codigo=codigo,vinc_emp=empresa,).first())
+    produto = (Produto.objects.filter(codigo=codigo,empresa=empresa,).first())
     if not produto:
         return JsonResponse({'erro': 'Produto não encontrado.'},status=404)
     saldos = (SaldoEstoque.objects.filter(produto=produto,estoque__empresa=empresa,).select_related('estoque','estoque__filial',).order_by('estoque__filial__codigo','estoque__codigo',))
@@ -127,9 +127,9 @@ def precos_tabela_lote(request):
 
         precos_qs = (ProdutoTabela.objects
             .filter(tabela__codigo=tabela_id,
-                    tabela__vinc_emp=empresa,
+                    tabela__empresa=empresa,
                     produto__codigo__in=produtos,
-                    produto__vinc_emp=empresa)
+                    produto__empresa=empresa)
             .values('produto__codigo', 'vl_prod'))
 
         mapa = {str(p['produto__codigo']): float(p['vl_prod']) for p in precos_qs}
@@ -153,7 +153,7 @@ def att_prod_lote(request):
                 marca_id = request.POST.get('marca1')
                 situacao = request.POST.get('situacao1')
                 empresa = request.user.empresa
-                produtos = Produto.objects.filter(codigo__in=produtos_ids, vinc_emp=empresa)
+                produtos = Produto.objects.filter(codigo__in=produtos_ids, empresa=empresa)
                 if not produtos.exists():
                     messages.info(request, 'Nenhum produto selecionado.')
                     return redirect('/produtos/lista/')
@@ -162,30 +162,30 @@ def att_prod_lote(request):
                 unidade = None
                 marca = None
                 it_old = None
-                if switch_grupo == 'on' and grupo_id: gp = Grupo.objects.filter(codigo=grupo_id, vinc_emp=empresa).first()
-                if switch_unidade == 'on' and unidade_id: unidade = Unidade.objects.filter(codigo=unidade_id, vinc_emp=empresa).first()
-                if switch_marca == 'on' and marca_id: marca = Marca.objects.filter(codigo=marca_id, vinc_emp=empresa).first()
+                if switch_grupo == 'on' and grupo_id: gp = Grupo.objects.filter(codigo=grupo_id, empresa=empresa).first()
+                if switch_unidade == 'on' and unidade_id: unidade = Unidade.objects.filter(codigo=unidade_id, empresa=empresa).first()
+                if switch_marca == 'on' and marca_id: marca = Marca.objects.filter(codigo=marca_id, empresa=empresa).first()
                 for produto in produtos:
                     if switch_grupo == 'on' and grupo_id and gp:
                         produto.grupo = gp
                         alguma_alteracao = True
-                        it_old = Produto.objects.get(codigo=produto.codigo, vinc_emp=request.user.empresa)
+                        it_old = Produto.objects.get(codigo=produto.codigo, empresa=request.user.empresa)
                     if switch_unidade == 'on' and unidade_id and unidade:
                         produto.unidProd = unidade
                         alguma_alteracao = True
-                        it_old = Produto.objects.get(codigo=produto.codigo, vinc_emp=request.user.empresa)
+                        it_old = Produto.objects.get(codigo=produto.codigo, empresa=request.user.empresa)
                     if switch_lista_orc == 'on':
                         produto.lista_orc = True
                         alguma_alteracao = True
-                        it_old = Produto.objects.get(codigo=produto.codigo, vinc_emp=request.user.empresa)
+                        it_old = Produto.objects.get(codigo=produto.codigo, empresa=request.user.empresa)
                     if switch_marca == 'on' and marca_id and marca:
                         produto.marca = marca
                         alguma_alteracao = True
-                        it_old = Produto.objects.get(codigo=produto.codigo, vinc_emp=request.user.empresa)
+                        it_old = Produto.objects.get(codigo=produto.codigo, empresa=request.user.empresa)
                     if switch_situacao == 'on' and situacao in ['Ativo', 'Inativo']:
                         produto.situacao = situacao
                         alguma_alteracao = True
-                        it_old = Produto.objects.get(codigo=produto.codigo, vinc_emp=request.user.empresa)
+                        it_old = Produto.objects.get(codigo=produto.codigo, empresa=request.user.empresa)
                     produto.save()
                     registrar_log(request,"ALTERAR","Produto",produto.desc_prod,f"Alterou o produto: {produto.codigo}",produto.id,gerar_alteracoes(it_old,produto))
                 if alguma_alteracao: messages.success(request, 'Campos atualizados com sucesso!')
@@ -210,11 +210,11 @@ def att_preco_lote(request):
                 tabela_id = request.POST.get('tb-prec')
                 tp_atrib = request.POST.get('tp-atrib')  # 0 = Margem, 1 = Valor
                 campo_1 = request.POST.get('campo_1', '').replace(',', '.').strip()
-                produtos = Produto.objects.filter(codigo__in=produtos_ids, vinc_emp=request.user.empresa)
+                produtos = Produto.objects.filter(codigo__in=produtos_ids, empresa=request.user.empresa)
                 if not produtos.exists():
                     messages.info(request, 'Nenhum produto selecionado.')
                     return redirect('/produtos/lista/')
-                try: tabela = TabelaPreco.objects.get(codigo=tabela_id, vinc_emp=request.user.empresa)
+                try: tabela = TabelaPreco.objects.get(codigo=tabela_id, empresa=request.user.empresa)
                 except TabelaPreco.DoesNotExist:
                     messages.error(request, 'Tabela de preço não encontrada.')
                     return redirect('/produtos/lista/')
@@ -237,7 +237,7 @@ def att_preco_lote(request):
                         continue
                     ProdutoTabela.objects.update_or_create(produto=p, tabela=tabela, defaults={'vl_prod': vl_prod, 'margem': margem})
                     alguma_alteracao = True
-                    it_old = Produto.objects.get(codigo=p.codigo, vinc_emp=request.user.empresa)
+                    it_old = Produto.objects.get(codigo=p.codigo, empresa=request.user.empresa)
                     registrar_log(request, "ALTERAR", "Produto", p.desc_prod, f"Alterou a tabela de preço do produto: {p.codigo} - {p.desc_prod}", p.id, gerar_alteracoes(it_old, p))
                 if alguma_alteracao:
                     tipo_label = "margem" if tp_atrib == "0" else "valor"
@@ -267,12 +267,12 @@ def att_tb_preco_lote(request):
             produtos_req = body.get('produtos', [])
             if not tabela_id: return JsonResponse({'ok': False, 'msg': 'Selecione uma tabela de preço.'})
             if not produtos_req: return JsonResponse({'ok': False, 'msg': 'Nenhum produto foi selecionado.'})
-            tabela = TabelaPreco.objects.get(codigo=tabela_id, vinc_emp=empresa)
+            tabela = TabelaPreco.objects.get(codigo=tabela_id, empresa=empresa)
             valores_ret = {}
             for item in produtos_req:
                 pid = item.get('id')
                 base_calculo = Decimal(str(item.get('base_calculo') or 0))
-                produto = Produto.objects.get(codigo=pid, vinc_emp=empresa)
+                produto = Produto.objects.get(codigo=pid, empresa=empresa)
                 margem = Decimal('0.00')
                 valor = Decimal('0.00')
                 if tipo == "0":  # margem
@@ -286,7 +286,7 @@ def att_tb_preco_lote(request):
                     return JsonResponse({'ok': False, 'msg': 'Tipo de atribuição inválido.'})
                 ProdutoTabela.objects.update_or_create(produto=produto, tabela=tabela, defaults={'vl_prod': valor, 'margem': margem,})
                 valores_ret[str(pid)] = {'vl_prod': float(valor), 'margem': float(margem),}
-                it_old = Produto.objects.get(codigo=item.codigo, vinc_emp=request.user.empresa)
+                it_old = Produto.objects.get(codigo=item.codigo, empresa=request.user.empresa)
                 registrar_log(request,"ALTERAR","Produto",item.desc_prod,f"Alterou a tabela de preço do produto: {item.codigo}",item.id,gerar_alteracoes(it_old,item))
             return JsonResponse({'ok': True, 'tabela_nome': getattr(tabela, 'descricao', str(tabela)), 'valores': valores_ret,})
     except TabelaPreco.DoesNotExist: return JsonResponse({'ok': False, 'msg': 'Tabela de preço não encontrada.'})
@@ -303,7 +303,7 @@ def lista_produtos_ajax(request):
         if termo_busca.isdigit():
             condicao_busca = Q(desc_prod__icontains=termo_busca) | Q(codigo=termo_busca) | Q(desc_normalizado__icontains=termo_busca) | Q(codigos__codigo__icontains=termo_busca)
         else: condicao_busca = Q(desc_prod__icontains=termo_busca) | Q(desc_normalizado__icontains=termo_busca)
-        produtos = Produto.objects.filter(filtros & condicao_busca & Q(vinc_emp=empresa))[:20]
+        produtos = Produto.objects.filter(filtros & condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': produto.codigo, 'text': f"{produto.codigo} - {produto.desc_prod.upper()}", 'desc_prod': produto.desc_prod} for produto in produtos]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -318,12 +318,12 @@ def buscar_produtos(request):
     empresa = request.user.empresa
     if filtro == 'desc':
         norm_termo = remove_accents(termo).lower()
-        produtos = Produto.objects.filter(vinc_emp=empresa, lista_orc=True).filter(Q(desc_prod__icontains=termo) | Q(desc_normalizado__icontains=norm_termo))
+        produtos = Produto.objects.filter(empresa=empresa, lista_orc=True).filter(Q(desc_prod__icontains=termo) | Q(desc_normalizado__icontains=norm_termo))
         if tp_produto: produtos = produtos.filter(tp_prod__icontains=tp_produto)
     elif filtro == 'cod' and termo:
-        produtos = Produto.objects.filter(vinc_emp=empresa, situacao="Ativo").filter(Q(codigo=int(termo)) if termo.isdigit() else Q(pk__isnull=False))
-        if termo.isdigit(): produtos = Produto.objects.filter(vinc_emp=empresa, situacao="Ativo").filter(Q(codigo=int(termo)) | Q(codigos__codigo__iexact=termo)).distinct()
-        else: produtos = Produto.objects.filter(vinc_emp=empresa, situacao="Ativo",codigos__codigo__iexact=termo).distinct()
+        produtos = Produto.objects.filter(empresa=empresa, situacao="Ativo").filter(Q(codigo=int(termo)) if termo.isdigit() else Q(pk__isnull=False))
+        if termo.isdigit(): produtos = Produto.objects.filter(empresa=empresa, situacao="Ativo").filter(Q(codigo=int(termo)) | Q(codigos__codigo__iexact=termo)).distinct()
+        else: produtos = Produto.objects.filter(empresa=empresa, situacao="Ativo",codigos__codigo__iexact=termo).distinct()
         if tp_produto: produtos = produtos.filter(tp_prod__icontains=tp_produto)
     produtos = (produtos.select_related('unidProd', 'grupo').order_by('codigo'))
     data = []
@@ -332,7 +332,7 @@ def buscar_produtos(request):
         estoque_padrao = (getattr(request.user.filial_user.estoque, 'estoque_padrao', None) if hasattr(request.user.filial_user, 'estoque') else None)
     for p in produtos:
         tabela = None
-        if tabela_id: tabela = ProdutoTabela.objects.filter(produto=p, tabela__codigo=tabela_id, tabela__vinc_emp=empresa).first()
+        if tabela_id: tabela = ProdutoTabela.objects.filter(produto=p, tabela__codigo=tabela_id, tabela__empresa=empresa).first()
         saldo = None
         if estoque_padrao:
             saldo = (SaldoEstoque.objects.filter(estoque=estoque_padrao,produto=p,).values_list('quantidade', flat=True).first())
@@ -355,61 +355,75 @@ def buscar_produtos_ent(request):
     unid_produto = request.GET.get('unid_prod', '')
     num_pagina = request.GET.get('num_pag', '10')
     page = request.GET.get('page', 1)
+    estoque_param = request.GET.get('estoque', '').strip()   # codigo do estoque usado no saldo
+    inc_preco = request.GET.get('inc_preco', '1') != '0'     # 0 = não busca preço (ex.: transferência)
+    base = Produto.objects.filter(empresa=empresa, situacao="Ativo")
+    # ---------- busca ----------
     if filtro == 'desc':
         norm_termo = remove_accents(termo).lower()
-        produtos = Produto.objects.filter(vinc_emp=empresa, situacao="Ativo").filter(Q(desc_prod__icontains=termo) | Q(desc_normalizado__icontains=norm_termo))
-        if tp_produto: produtos = produtos.filter(tp_prod=tp_produto)
-        if marc_produto: produtos = produtos.filter(marca=marc_produto)
-        if gp_produto: produtos = produtos.filter(grupo=gp_produto)
-        if unid_produto: produtos = produtos.filter(unidProd=unid_produto)
-        produtos = produtos.order_by('codigo')
+        produtos = base.filter(Q(desc_prod__icontains=termo) | Q(desc_normalizado__icontains=norm_termo))
     elif filtro == 'cod':
-        if termo:
-            produtos = Produto.objects.filter(vinc_emp=empresa, situacao="Ativo").filter(Q(codigo=int(termo)) if termo.isdigit() else Q(pk__isnull=False))
-            if termo.isdigit(): produtos = Produto.objects.filter(vinc_emp=empresa, situacao="Ativo").filter(Q(codigo=int(termo)) | Q(codigos__codigo__iexact=termo)).distinct()
-            else: produtos = Produto.objects.filter(vinc_emp=empresa, situacao="Ativo",codigos__codigo__iexact=termo).distinct()
-            if tp_produto: produtos = produtos.filter(tp_prod=tp_produto)
-            if marc_produto: produtos = produtos.filter(marca=marc_produto)
-            if gp_produto: produtos = produtos.filter(grupo=gp_produto)
-            if unid_produto: produtos = produtos.filter(unidProd=unid_produto)
-            produtos = produtos.order_by('codigo')
-        else: produtos = Produto.objects.none()
-    else: produtos = Produto.objects.none()
-    if num_pagina == 'todos': qtd_pag = produtos.count() or 1
+        if not termo:
+            produtos = Produto.objects.none()
+        elif termo.isdigit():
+            produtos = base.filter(Q(codigo=int(termo)) | Q(codigos__codigo__iexact=termo)).distinct()
+        else:
+            produtos = base.filter(codigos__codigo__iexact=termo).distinct()
+    else:
+        produtos = Produto.objects.none()
+    # ---------- filtros adicionais ----------
+    if tp_produto: produtos = produtos.filter(tp_prod=tp_produto)
+    if marc_produto: produtos = produtos.filter(marca=marc_produto)
+    if gp_produto: produtos = produtos.filter(grupo=gp_produto)
+    if unid_produto: produtos = produtos.filter(unidProd=unid_produto)
+    produtos = produtos.select_related('unidProd', 'marca', 'grupo').order_by('codigo')
+    # ---------- paginação ----------
+    if num_pagina == 'todos':
+        qtd_pag = produtos.count() or 1
     else:
         try: qtd_pag = int(num_pagina) if int(num_pagina) > 0 else 1
         except ValueError: qtd_pag = 10
     paginator = Paginator(produtos, qtd_pag)
     produtos_page = paginator.get_page(page)
+    itens_pagina = list(produtos_page.object_list)
+    # ---------- estoque usado para o saldo ----------
+    # O informado (validado pela empresa) ou, na falta dele, o padrão da filial do usuário
+    estoque_saldo = None
+    if estoque_param:
+        estoque_saldo = Estoque.objects.filter(codigo=estoque_param, filial__empresa=empresa).first()
+        if not estoque_saldo:
+            return JsonResponse({'erro': 'Estoque inválido para esta empresa.'}, status=400)
+    elif request.user.filial_user and hasattr(request.user.filial_user, 'estoque'):
+        estoque_saldo = getattr(request.user.filial_user.estoque, 'estoque_padrao', None)
+    # Uma query para os saldos de toda a página
+    saldos = {}
+    if estoque_saldo and itens_pagina:
+        saldos = dict(SaldoEstoque.objects.filter(estoque=estoque_saldo, produto__in=itens_pagina).values_list('produto_id', 'quantidade'))
+    # Uma query para os preços da página (primeira tabela de cada produto, como antes)
+    precos = {}
+    if inc_preco and itens_pagina:
+        qs_tab = ProdutoTabela.objects.filter(produto__in=itens_pagina, tabela__empresa=empresa)
+        if tabela_id: qs_tab = qs_tab.filter(tabela__codigo=tabela_id)
+        for pt in qs_tab.order_by('id'):
+            if pt.produto_id not in precos and pt.vl_prod is not None:
+                precos[pt.produto_id] = float(pt.vl_prod)
+    # ---------- resposta ----------
     data = []
-    estoque_padrao = None
-    if request.user.filial_user:
-        estoque_padrao = (getattr(request.user.filial_user.estoque, 'estoque_padrao', None) if hasattr(request.user.filial_user, 'estoque') else None)
-    for prod in produtos_page.object_list:
-        tabela = None
-        if tabela_id:
-            tabela = ProdutoTabela.objects.filter(produto=prod,tabela__codigo=tabela_id,tabela__vinc_emp=empresa).first()
-        else:
-            tabela = ProdutoTabela.objects.filter(produto=prod,tabela__vinc_emp=empresa).first()
-        vl_compra = float(prod.vl_compra or 0)
-        vl_prod = 0
-        if tabela and tabela.vl_prod is not None: vl_prod = float(tabela.vl_prod)
-        saldo = None
-        if estoque_padrao:
-            saldo = (SaldoEstoque.objects.filter(estoque=estoque_padrao,produto=prod,).values_list('quantidade', flat=True).first())
+    for prod in itens_pagina:
         data.append({
-            'id':prod.codigo,'desc_prod':prod.desc_prod,'unidProd':prod.unidProd.nome_unidade if prod.unidProd else '','marca': prod.marca.nome_marca if prod.marca else '',
-            'grupo':prod.grupo.nome_grupo if prod.grupo else '','estoque_prod': float(saldo or 0),'vl_compra':vl_compra,'vl_prod':vl_prod,'tp_prod':prod.tp_prod,
+            'id': prod.codigo,'desc_prod': prod.desc_prod,'unidProd': prod.unidProd.nome_unidade if prod.unidProd else '','marca': prod.marca.nome_marca if prod.marca else '',
+            'grupo': prod.grupo.nome_grupo if prod.grupo else '','estoque_prod': float(saldos.get(prod.pk) or 0),'vl_compra': float(prod.vl_compra or 0),
+            'vl_prod': precos.get(prod.pk, 0),'tp_prod': prod.tp_prod,
         })
-    return JsonResponse({'produtos':data,'page':produtos_page.number,'num_pages':paginator.num_pages,'has_next':produtos_page.has_next(),'has_prev':produtos_page.has_previous()})
+    return JsonResponse({'produtos':data,'page':produtos_page.number,'num_pages':paginator.num_pages,'has_next':produtos_page.has_next(),'has_prev':produtos_page.has_previous(),})
 
 @login_required
 def buscar_tabelas_produto_ajax(request):
     produto_id = request.GET.get('produto_id')
     if not produto_id: return JsonResponse({'ok': False, 'msg': 'Produto não informado.'}, status=400)
     try:
-        produto = Produto.objects.get(codigo=produto_id, vinc_emp=request.user.empresa)
-        tabelas = ProdutoTabela.objects.filter(produto=produto, tabela__vinc_emp=request.user.empresa).select_related('tabela').order_by('tabela__descricao')
+        produto = Produto.objects.get(codigo=produto_id, empresa=request.user.empresa)
+        tabelas = ProdutoTabela.objects.filter(produto=produto, tabela__empresa=request.user.empresa).select_related('tabela').order_by('tabela__descricao')
         data = []
         for item in tabelas:
             data.append({'tabela_id': item.tabela.codigo, 'tabela_nome': item.tabela.descricao, 'margem': f"{item.margem:.2f}", 'valor': f"{item.vl_prod:.2f}",})
@@ -427,12 +441,12 @@ def salvar_tabelas_produto_ajax(request):
             produto_id = body.get('produto_id')
             tabelas = body.get('tabelas', [])
             if not produto_id: return JsonResponse({'ok': False, 'msg': 'Produto não informado.'}, status=400)
-            produto = Produto.objects.get(codigo=produto_id, vinc_emp=request.user.empresa)
+            produto = Produto.objects.get(codigo=produto_id, empresa=request.user.empresa)
             tabelas_ids_recebidas = []
             for tab in tabelas:
                 tabela_id = tab.get('tabela_id')
                 if not tabela_id: continue
-                tabela = TabelaPreco.objects.filter(codigo=tabela_id, vinc_emp=request.user.empresa).first()
+                tabela = TabelaPreco.objects.filter(codigo=tabela_id, empresa=request.user.empresa).first()
                 if not tabela: continue
                 try: vl_prod = parse_decimal(str(tab.get('valor', '0')))
                 except Exception: vl_prod = Decimal('0.00')
@@ -440,7 +454,7 @@ def salvar_tabelas_produto_ajax(request):
                 except Exception: margem = Decimal('0.00')
                 ProdutoTabela.objects.update_or_create(produto=produto, tabela=tabela, defaults={'vl_prod': vl_prod, 'margem': margem})
                 tabelas_ids_recebidas.append(tabela.codigo)
-                it_old = Produto.objects.get(codigo=produto.codigo, vinc_emp=request.user.empresa)
+                it_old = Produto.objects.get(codigo=produto.codigo, empresa=request.user.empresa)
                 registrar_log(request,"ALTERAR","Produto",produto.desc_prod,f"Alterou a tabela de preço do produto: {produto.codigo}",produto.id,gerar_alteracoes(it_old,produto))
             ProdutoTabela.objects.filter(produto=produto).exclude(tabela__codigo__in=tabelas_ids_recebidas).delete()
             return JsonResponse({'ok': True, 'msg': 'Tabelas do produto salvas com sucesso.'})
@@ -451,7 +465,7 @@ def salvar_tabelas_produto_ajax(request):
 def add_produto(request):
     error_messages = []
     empresa = request.user.empresa
-    filiais = Filial.objects.filter(vinc_emp=empresa)
+    filiais = Filial.objects.filter(empresa=empresa)
     if not request.user.has_perm('produtos.add_produto'):
         messages.info(request, 'Você não tem permissão para adicionar produtos.')
         return redirect('/produtos/lista/')
@@ -470,10 +484,10 @@ def add_produto(request):
             lista_orc = request.POST.get('lista_orc') == 'on'
             p = form.save(commit=False)
             # Validação extra de segurança para multiempresa
-            if p.unidProd and p.unidProd.vinc_emp != empresa: return HttpResponseForbidden()
-            if p.grupo and p.grupo.vinc_emp != empresa: return HttpResponseForbidden()
-            if p.marca and p.marca.vinc_emp != empresa: return HttpResponseForbidden()
-            p.vinc_emp = empresa
+            if p.unidProd and p.unidProd.empresa != empresa: return HttpResponseForbidden()
+            if p.grupo and p.grupo.empresa != empresa: return HttpResponseForbidden()
+            if p.marca and p.marca.empresa != empresa: return HttpResponseForbidden()
+            p.empresa = empresa
             p.lista_orc = lista_orc
             # Os campos antigos continuam no model por enquanto, mas não serão mais utilizados para controlar o estoque.
             p.estoque_prod = Decimal('0.00')
@@ -523,25 +537,25 @@ def add_produto(request):
                 # ALERTA DE ESTOQUE MÍNIMO
                 if (saldo.estoque_minimo > 0 and saldo.quantidade <= saldo.estoque_minimo):
                     quantidade_alerta = (int(saldo.quantidade) if saldo.quantidade == int(saldo.quantidade) else saldo.quantidade)
-                    criar_alerta(empresa=p.vinc_emp, tipo='ESTOQUE_MINIMO', referencia=p.codigo, titulo='Alerta de Estoque mínimo',
+                    criar_alerta(empresa=p.empresa, tipo='ESTOQUE_MINIMO', referencia=p.codigo, titulo='Alerta de Estoque mínimo',
                         descricao=(f'Atenção! O produto ({p.desc_prod}) atingiu o estoque mínimo configurado e possui apenas {quantidade_alerta} unidades disponíveis no estoque '
                             f'{estoque.descricao}. Recomendamos realizar a reposição o quanto antes para evitar a falta do produto e possíveis impactos nas vendas.'),
-                        usuarios=Usuario.objects.filter(empresa=p.vinc_emp, receber_alerta_estoque=True, filial_user__estoque__ativar_alerta_estoque=True), remetente=p,
+                        usuarios=Usuario.objects.filter(empresa=p.empresa, receber_alerta_estoque=True, filial_user__estoque__ativar_alerta_estoque=True), remetente=p,
                         verb='Estoque mínimo', dados={'produto': p.codigo, 'estoque': estoque.codigo}
                     )
                 else:
-                    resolver_alerta(empresa=p.vinc_emp, tipo='ESTOQUE_MINIMO', referencia=p.codigo)
+                    resolver_alerta(empresa=p.empresa, tipo='ESTOQUE_MINIMO', referencia=p.codigo)
                 # ALERTA DE ESTOQUE MÁXIMO
                 if (saldo.estoque_maximo > 0 and saldo.quantidade >= saldo.estoque_maximo):
                     quantidade_alerta = (int(saldo.quantidade) if saldo.quantidade == int(saldo.quantidade) else saldo.quantidade)
-                    criar_alerta(empresa=p.vinc_emp, tipo='ESTOQUE_MAXIMO', referencia=p.codigo, titulo='Alerta de Estoque Máximo',
+                    criar_alerta(empresa=p.empresa, tipo='ESTOQUE_MAXIMO', referencia=p.codigo, titulo='Alerta de Estoque Máximo',
                         descricao=(f'Atenção! O produto ({p.desc_prod}) atingiu o estoque máximo configurado, totalizando {quantidade_alerta} unidades disponíveis no estoque '
                             f'{estoque.descricao}. Recomendamos organizar os produtos que sobraram para evitar desperdícios de mercadorias.'),
-                        usuarios=Usuario.objects.filter(empresa=p.vinc_emp, receber_alerta_estoque=True, filial_user__estoque__ativar_alerta_estoque=True), remetente=p,
+                        usuarios=Usuario.objects.filter(empresa=p.empresa, receber_alerta_estoque=True, filial_user__estoque__ativar_alerta_estoque=True), remetente=p,
                         verb='Estoque máximo', dados={'produto': p.codigo, 'estoque': estoque.codigo}
                     )
                 else:
-                    resolver_alerta(empresa=p.vinc_emp, tipo='ESTOQUE_MAXIMO', referencia=p.codigo)
+                    resolver_alerta(empresa=p.empresa, tipo='ESTOQUE_MAXIMO', referencia=p.codigo)
             # TABELAS DE PREÇO
             tab_preco_dict = {}
             for key, value in request.POST.items():
@@ -557,7 +571,7 @@ def add_produto(request):
                 margem = dados.get("margem")
                 vl_prod = dados.get("vl_prod")
                 if not tabela_id or not vl_prod: continue
-                try: tabela = TabelaPreco.objects.get(codigo=tabela_id, vinc_emp=empresa)
+                try: tabela = TabelaPreco.objects.get(codigo=tabela_id, empresa=empresa)
                 except TabelaPreco.DoesNotExist:
                     messages.warning(request, f"Tabela {tabela_id} não encontrada.")
                     continue
@@ -579,10 +593,10 @@ def add_produto(request):
             for dados in cod_sec_dict.values():
                 codigo = dados.get("codigo", "").strip()
                 if not codigo: continue
-                if CodigoProduto.objects.filter(codigo=codigo, produto__vinc_emp=empresa).exists():
+                if CodigoProduto.objects.filter(codigo=codigo, produto__empresa=empresa).exists():
                     messages.warning(request, f"O código '{codigo}' já está vinculado a outro produto desta empresa.")
                     continue
-                CodigoProduto.objects.create(produto=p, codigo=codigo, vinc_emp=empresa)
+                CodigoProduto.objects.create(produto=p, codigo=codigo, empresa=empresa)
             # LOG
             registrar_log(request, "CRIAR", "Produto", p.desc_prod, f"Adicionou o produto: {p.codigo} - {p.desc_prod}", p.id, gerar_alteracoes(obj_novo=p))
             messages.success(request, 'Produto adicionado com sucesso!')
@@ -599,9 +613,9 @@ def add_produto(request):
 def att_produto(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    filiais = Filial.objects.filter(vinc_emp=empresa)
-    p = get_object_or_404(Produto, codigo=codigo, vinc_emp=empresa)
-    it_old = Produto.objects.get(codigo=p.codigo, vinc_emp=empresa)
+    filiais = Filial.objects.filter(empresa=empresa)
+    p = get_object_or_404(Produto, codigo=codigo, empresa=empresa)
+    it_old = Produto.objects.get(codigo=p.codigo, empresa=empresa)
     todas_tabelas = TabelaPreco.objects.none()
     prod_tabelas = ProdutoTabela.objects.none()
     saldos_estoque = SaldoEstoque.objects.filter(produto=p, estoque__empresa=empresa).select_related('estoque', 'estoque__filial')
@@ -611,8 +625,8 @@ def att_produto(request, codigo):
     # GET
     if request.method != 'POST':
         form = ProdutoForm(instance=p, empresa=empresa)
-        todas_tabelas = TabelaPreco.objects.filter(vinc_emp=empresa)
-        prod_tabelas = (p.produtotabela_set.select_related('tabela').filter(tabela__vinc_emp=empresa))
+        todas_tabelas = TabelaPreco.objects.filter(empresa=empresa)
+        prod_tabelas = (p.produtotabela_set.select_related('tabela').filter(tabela__empresa=empresa))
         return render(request, 'produtos/att_produto.html', {'form': form, 'p': p, 'tabelas': todas_tabelas, 'filiais': filiais, 'saldos_estoque': saldos_estoque,
             'prod_tabelas': prod_tabelas, 'codigos': p.codigos.all(), 'error_messages': error_messages,
         })
@@ -629,7 +643,7 @@ def att_produto(request, codigo):
             lista_orc = request.POST.get('lista_orc') == 'on'
             p = form.save(commit=False)
             # Garante que continue na empresa do usuário
-            p.vinc_emp = empresa
+            p.empresa = empresa
             p.lista_orc = lista_orc
             # Os campos antigos de estoque não serão mais utilizados. O estoque real será controlado pelo SaldoEstoque.
             p.estoque_prod = Decimal('0.00')
@@ -703,26 +717,26 @@ def att_produto(request, codigo):
                 # ALERTA DE ESTOQUE MÍNIMO
                 if (saldo.estoque_minimo > 0 and saldo.quantidade <= saldo.estoque_minimo):
                     quantidade_alerta = (int(saldo.quantidade) if saldo.quantidade == int(saldo.quantidade) else saldo.quantidade)
-                    criar_alerta(empresa=p.vinc_emp, tipo='ESTOQUE_MINIMO', referencia=p.codigo, titulo='Alerta de Estoque mínimo',
+                    criar_alerta(empresa=p.empresa, tipo='ESTOQUE_MINIMO', referencia=p.codigo, titulo='Alerta de Estoque mínimo',
                         descricao=(f'Atenção! O produto ({p.desc_prod}) atingiu o estoque mínimo configurado e possui apenas {quantidade_alerta} unidades disponíveis no estoque '
                             f'{estoque.descricao}. Recomendamos realizar a reposição o quanto antes para evitar a falta do produto e possíveis impactos nas vendas.'
                         ),
-                        usuarios=Usuario.objects.filter(empresa=p.vinc_emp, receber_alerta_estoque=True, filial_user__estoque__ativar_alerta_estoque=True), remetente=p,
+                        usuarios=Usuario.objects.filter(empresa=p.empresa, receber_alerta_estoque=True, filial_user__estoque__ativar_alerta_estoque=True), remetente=p,
                         verb='Estoque mínimo', dados={'produto': p.codigo, 'estoque': estoque.codigo}
                     )
                 else:
-                    resolver_alerta(empresa=p.vinc_emp, tipo='ESTOQUE_MINIMO', referencia=p.codigo)
+                    resolver_alerta(empresa=p.empresa, tipo='ESTOQUE_MINIMO', referencia=p.codigo)
                 # ALERTA DE ESTOQUE MÁXIMO
                 if (saldo.estoque_maximo > 0 and saldo.quantidade >= saldo.estoque_maximo):
                     quantidade_alerta = (int(saldo.quantidade) if saldo.quantidade == int(saldo.quantidade) else saldo.quantidade)
-                    criar_alerta(empresa=p.vinc_emp, tipo='ESTOQUE_MAXIMO', referencia=p.codigo, titulo='Alerta de Estoque Máximo',
+                    criar_alerta(empresa=p.empresa, tipo='ESTOQUE_MAXIMO', referencia=p.codigo, titulo='Alerta de Estoque Máximo',
                         descricao=(f'Atenção! O produto ({p.desc_prod}) atingiu o estoque máximo configurado, totalizando {quantidade_alerta} unidades disponíveis no estoque '
                             f'{estoque.descricao}. Recomendamos organizar os produtos que sobraram para evitar desperdícios de mercadorias.'),
-                        usuarios=Usuario.objects.filter(empresa=p.vinc_emp, receber_alerta_estoque_maximo=True, filial_user__estoque__ativar_alerta_estoque=True), remetente=p,
+                        usuarios=Usuario.objects.filter(empresa=p.empresa, receber_alerta_estoque_maximo=True, filial_user__estoque__ativar_alerta_estoque=True), remetente=p,
                         verb='Estoque máximo', dados={'produto': p.codigo, 'estoque': estoque.codigo}
                     )
                 else:
-                    resolver_alerta(empresa=p.vinc_emp, tipo='ESTOQUE_MAXIMO', referencia=p.codigo)
+                    resolver_alerta(empresa=p.empresa, tipo='ESTOQUE_MAXIMO', referencia=p.codigo)
             # REMOVE SALDOS QUE NÃO ESTÃO MAIS NO FORMULÁRIO
             # NÃO apagamos saldo que possua movimentações.
             # Se o usuário removeu uma linha do formulário:
@@ -752,7 +766,7 @@ def att_produto(request, codigo):
                 if not tabela_id or not vl_prod:
                     continue
                 try:
-                    tabela = TabelaPreco.objects.get(codigo=tabela_id, vinc_emp=empresa)
+                    tabela = TabelaPreco.objects.get(codigo=tabela_id, empresa=empresa)
                 except TabelaPreco.DoesNotExist:
                     messages.warning(request, f"Tabela {tabela_id} não encontrada.")
                     continue
@@ -761,7 +775,7 @@ def att_produto(request, codigo):
                 ep, _ = ProdutoTabela.objects.update_or_create(produto=p, tabela=tabela, defaults={'vl_prod': vl_prod_decimal, 'margem': margem_decimal})
                 tab_preco_ids.append(ep.id)
             # Remove tabelas antigas não reenviadas, somente da empresa atual
-            ProdutoTabela.objects.filter(produto=p, tabela__vinc_emp=empresa).exclude(id__in=tab_preco_ids).delete()
+            ProdutoTabela.objects.filter(produto=p, tabela__empresa=empresa).exclude(id__in=tab_preco_ids).delete()
             # CÓDIGOS SECUNDÁRIOS
             cod_sec_dict = {}
             for key, value in request.POST.items():
@@ -778,10 +792,10 @@ def att_produto(request, codigo):
                 if not codigo_secundario:
                     continue
                 # Verifica se já existe em outro produto da mesma empresa
-                if (CodigoProduto.objects.filter(codigo=codigo_secundario, produto__vinc_emp=empresa).exclude(produto=p).exists()):
+                if (CodigoProduto.objects.filter(codigo=codigo_secundario, produto__empresa=empresa).exclude(produto=p).exists()):
                     messages.warning(request, f"O código '{codigo_secundario}' já está vinculado a outro produto desta empresa.")
                     continue
-                ep, _ = CodigoProduto.objects.get_or_create(produto=p, codigo=codigo_secundario, vinc_emp=empresa)
+                ep, _ = CodigoProduto.objects.get_or_create(produto=p, codigo=codigo_secundario, empresa=empresa)
                 cod_sec_ids.append(ep.id)
             # Remove códigos antigos não reenviados
             CodigoProduto.objects.filter(produto=p).exclude(codigo__in=cod_sec_ids).delete()
@@ -801,8 +815,8 @@ def att_produto(request, codigo):
     except ValueError as e: error_messages.append(f"<i class='fa-solid fa-xmark'></i> {str(e)}")
     except Exception as e: error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro inesperado: {str(e)}")
     # RENDER APÓS ERRO
-    todas_tabelas = TabelaPreco.objects.filter(vinc_emp=empresa)
-    prod_tabelas = (p.produtotabela_set.select_related('tabela').filter(tabela__vinc_emp=empresa))
+    todas_tabelas = TabelaPreco.objects.filter(empresa=empresa)
+    prod_tabelas = (p.produtotabela_set.select_related('tabela').filter(tabela__empresa=empresa))
     saldos_estoque = (SaldoEstoque.objects.filter(produto=p, estoque__empresa=empresa).select_related('estoque', 'estoque__filial'))
     return render(request,'produtos/att_produto.html',{'form':form,'p':p,'tabelas':todas_tabelas,'filiais':filiais,'saldos_estoque':saldos_estoque,'prod_tabelas':prod_tabelas,
         'codigos': p.codigos.all() if p else [], 'error_messages': error_messages
@@ -812,8 +826,8 @@ def att_produto(request, codigo):
 def clonar_produto(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    filiais = Filial.objects.filter(vinc_emp=empresa)
-    p = get_object_or_404(Produto, codigo=codigo, vinc_emp=empresa)
+    filiais = Filial.objects.filter(empresa=empresa)
+    p = get_object_or_404(Produto, codigo=codigo, empresa=empresa)
     todas_tabelas = TabelaPreco.objects.none()
     prod_tabelas = ProdutoTabela.objects.none()
     if not request.user.has_perm('produtos.clonar_produto'):
@@ -821,8 +835,8 @@ def clonar_produto(request, codigo):
         return redirect('/produtos/lista/')
     if request.method != 'POST':
         form = ProdutoForm(instance=p, empresa=empresa)
-        todas_tabelas = TabelaPreco.objects.filter(vinc_emp=empresa)
-        prod_tabelas = p.produtotabela_set.select_related('tabela').filter(tabela__vinc_emp=empresa)
+        todas_tabelas = TabelaPreco.objects.filter(empresa=empresa)
+        prod_tabelas = p.produtotabela_set.select_related('tabela').filter(tabela__empresa=empresa)
         return render(request, 'produtos/clonar.html', {'form': form, 'p': p, 'tabelas': todas_tabelas, 'filiais': filiais, 'prod_tabelas': prod_tabelas, 'codigos': p.codigos.all(),
             'error_messages': error_messages
         })
@@ -837,10 +851,10 @@ def clonar_produto(request, codigo):
         with transaction.atomic():
             lista_orc = post_data.get('lista_orc') == 'on'
             novo_produto = form.save(commit=False)
-            if novo_produto.unidProd and novo_produto.unidProd.vinc_emp != empresa: return HttpResponseForbidden()
-            if novo_produto.grupo and novo_produto.grupo.vinc_emp != empresa: return HttpResponseForbidden()
-            if novo_produto.marca and novo_produto.marca.vinc_emp != empresa: return HttpResponseForbidden()
-            novo_produto.vinc_emp = empresa
+            if novo_produto.unidProd and novo_produto.unidProd.empresa != empresa: return HttpResponseForbidden()
+            if novo_produto.grupo and novo_produto.grupo.empresa != empresa: return HttpResponseForbidden()
+            if novo_produto.marca and novo_produto.marca.empresa != empresa: return HttpResponseForbidden()
+            novo_produto.empresa = empresa
             novo_produto.lista_orc = lista_orc
             novo_produto.estoque_prod = Decimal('0.00')
             novo_produto.estoque_minimo = Decimal('0.00')
@@ -900,25 +914,25 @@ def clonar_produto(request, codigo):
                 # ALERTA DE ESTOQUE MÍNIMO
                 if (saldo.estoque_minimo > 0 and saldo.quantidade <= saldo.estoque_minimo):
                     quantidade_alerta = (int(saldo.quantidade) if saldo.quantidade == int(saldo.quantidade) else saldo.quantidade)
-                    criar_alerta(empresa=novo_produto.vinc_emp, tipo='ESTOQUE_MINIMO', referencia=novo_produto.codigo, titulo='Alerta de Estoque mínimo',
+                    criar_alerta(empresa=novo_produto.empresa, tipo='ESTOQUE_MINIMO', referencia=novo_produto.codigo, titulo='Alerta de Estoque mínimo',
                         descricao=(f'Atenção! O produto ({novo_produto.desc_prod}) atingiu o estoque mínimo configurado e possui apenas {quantidade_alerta} unidades disponíveis '
                             f'no estoque {estoque.descricao}. Recomendamos realizar a reposição o quanto antes para evitar a falta do produto e possíveis impactos nas vendas.'),
-                        usuarios=Usuario.objects.filter(empresa=novo_produto.vinc_emp, receber_alerta_estoque=True, filial_user__estoque__ativar_alerta_estoque=True),
+                        usuarios=Usuario.objects.filter(empresa=novo_produto.empresa, receber_alerta_estoque=True, filial_user__estoque__ativar_alerta_estoque=True),
                         remetente=novo_produto, verb='Estoque mínimo', dados={'produto': novo_produto.codigo, 'estoque': estoque.codigo}
                     )
                 else:
-                    resolver_alerta(empresa=novo_produto.vinc_emp, tipo='ESTOQUE_MINIMO', referencia=novo_produto.codigo)
+                    resolver_alerta(empresa=novo_produto.empresa, tipo='ESTOQUE_MINIMO', referencia=novo_produto.codigo)
                 # ALERTA DE ESTOQUE MÁXIMO
                 if (saldo.estoque_maximo > 0 and saldo.quantidade >= saldo.estoque_maximo):
                     quantidade_alerta = (int(saldo.quantidade) if saldo.quantidade == int(saldo.quantidade) else saldo.quantidade)
-                    criar_alerta(empresa=novo_produto.vinc_emp, tipo='ESTOQUE_MAXIMO', referencia=novo_produto.codigo, titulo='Alerta de Estoque Máximo',
+                    criar_alerta(empresa=novo_produto.empresa, tipo='ESTOQUE_MAXIMO', referencia=novo_produto.codigo, titulo='Alerta de Estoque Máximo',
                         descricao=(f'Atenção! O produto ({novo_produto.desc_prod}) atingiu o estoque máximo configurado, totalizando {quantidade_alerta} unidades '
                             f'disponíveis no estoque {estoque.descricao}. Recomendamos organizar os produtos que sobraram para evitar desperdícios de mercadorias.'),
-                        usuarios=Usuario.objects.filter(empresa=novo_produto.vinc_emp, receber_alerta_estoque_maximo=True, filial_user__estoque__ativar_alerta_estoque=True),
+                        usuarios=Usuario.objects.filter(empresa=novo_produto.empresa, receber_alerta_estoque_maximo=True, filial_user__estoque__ativar_alerta_estoque=True),
                         remetente=novo_produto, verb='Estoque máximo', dados={'produto': novo_produto.codigo, 'estoque': estoque.codigo}
                     )
                 else:
-                    resolver_alerta(empresa=novo_produto.vinc_emp, tipo='ESTOQUE_MAXIMO', referencia=novo_produto.codigo)
+                    resolver_alerta(empresa=novo_produto.empresa, tipo='ESTOQUE_MAXIMO', referencia=novo_produto.codigo)
             tab_preco_dict = {}
             for key, value in request.POST.items():
                 if key.startswith("tab_preco["):
@@ -933,7 +947,7 @@ def clonar_produto(request, codigo):
                 margem = dados.get("margem")
                 vl_prod = dados.get("vl_prod")
                 if not tabela_id or not vl_prod: continue
-                try: tabela = TabelaPreco.objects.get(codigo=tabela_id, vinc_emp=empresa)
+                try: tabela = TabelaPreco.objects.get(codigo=tabela_id, empresa=empresa)
                 except TabelaPreco.DoesNotExist:
                     messages.warning(request, f"Tabela {tabela_id} não encontrada.")
                     continue
@@ -943,7 +957,7 @@ def clonar_produto(request, codigo):
                 tab_preco_ids.append(ep.id)
             # Se nenhuma tabela foi enviada via POST, clona as existentes do produto original
             if not tab_preco_ids:
-                for tabela_antiga in p.produtotabela_set.select_related('tabela').filter(tabela__vinc_emp=empresa):
+                for tabela_antiga in p.produtotabela_set.select_related('tabela').filter(tabela__empresa=empresa):
                     ProdutoTabela.objects.create(produto=novo_produto, tabela=tabela_antiga.tabela, vl_prod=tabela_antiga.vl_prod, margem=tabela_antiga.margem)
             cod_sec_dict = {}
             for key, value in request.POST.items():
@@ -957,11 +971,11 @@ def clonar_produto(request, codigo):
                 codigo = dados.get("codigo", "").strip()
                 if not codigo: continue
                 # Verifica se já existe esse código em outro produto da mesma empresa
-                if CodigoProduto.objects.filter(codigo=codigo, produto__vinc_emp=empresa).exists():
+                if CodigoProduto.objects.filter(codigo=codigo, produto__empresa=empresa).exists():
                     messages.warning(request, f"O código '{codigo}' já está vinculado a outro produto desta empresa.")
                     continue
                 # Cria o código somente se ele foi informado manualmente no clone
-                CodigoProduto.objects.create(produto=novo_produto, codigo=codigo, vinc_emp=empresa)
+                CodigoProduto.objects.create(produto=novo_produto, codigo=codigo, empresa=empresa)
             registrar_log(
                 request, "CRIAR", "Produto", novo_produto.desc_prod,
                 f"Adicionou o produto: {novo_produto.codigo} - {novo_produto.desc_prod} apartir da clonagem do produto: {p.codigo}",
@@ -976,8 +990,8 @@ def clonar_produto(request, codigo):
     except DatabaseError as e: error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro de banco: {str(e)}")
     except ValueError as e: error_messages.append(f"<i class='fa-solid fa-xmark'></i> {str(e)}")
     except Exception as e: error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro inesperado: {str(e)}")
-    todas_tabelas = TabelaPreco.objects.filter(vinc_emp=empresa)
-    prod_tabelas = p.produtotabela_set.select_related('tabela').filter(tabela__vinc_emp=empresa)
+    todas_tabelas = TabelaPreco.objects.filter(empresa=empresa)
+    prod_tabelas = p.produtotabela_set.select_related('tabela').filter(tabela__empresa=empresa)
     return render(request,'produtos/clonar.html',{'form':form,'p':p,'tabelas':todas_tabelas,'filiais':filiais,'prod_tabelas':prod_tabelas,'codigos':p.codigos.all() if p else [],
         'error_messages': error_messages
     })
@@ -989,7 +1003,7 @@ def del_produto(request, codigo):
         return redirect('lista-produtos')
     try:
         with transaction.atomic():
-            p = get_object_or_404(Produto, codigo=codigo, vinc_emp=request.user.empresa)
+            p = get_object_or_404(Produto, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Produto", p.desc_prod, f"Excluiu o produto: {p.codigo} - {p.desc_prod}", p.id, gerar_alteracoes(obj_antigo=p))
             p.delete()
         messages.success(request, 'Produto deletado com sucesso!')

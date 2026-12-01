@@ -28,7 +28,7 @@ def gerar_pagamentos_caixa(caixa):
             qr_code = result.get("qr_code")
             if not txid or not qr_code: continue
             pagamento = Pagamento.objects.create(
-                vinc_emp=caixa.vinc_emp, content_type=ContentType.objects.get_for_model(caixa), object_id=caixa.id, forma_pgto=forma, valor=valor, txid=txid, qr_code=qr_code,
+                empresa=caixa.empresa, content_type=ContentType.objects.get_for_model(caixa), object_id=caixa.id, forma_pgto=forma, valor=valor, txid=txid, qr_code=qr_code,
                 qr_base64=result.get("qr_base64"), gateway=forma.gateway, status="pendente"
             )
             pagamentos_gerados.append({"txid": pagamento.txid, "qr_code": pagamento.qr_code, "qr_base64": pagamento.qr_base64, "valor": str(pagamento.valor)})
@@ -69,7 +69,7 @@ def gerar_pagamentos_pedido(pedido):
                     f"result={result}"
                 )
             pagamento = Pagamento.objects.create(
-                vinc_emp=pedido.vinc_emp,
+                empresa=pedido.empresa,
                 content_type=ContentType.objects.get_for_model(pedido),
                 object_id=pedido.id,
                 forma_pgto=forma.forma_pgto,
@@ -103,7 +103,7 @@ def gerar_pagamento_conta_receber(conta, forma, valor):
     result = service.gerar_pagamento(valor=valor, descricao=f"Conta {conta.num_conta}", email=getattr(conta.cliente, "email", None), external_reference=str(conta.id))
     if not result: return None
     pagamento = Pagamento.objects.create(
-        content_type=ContentType.objects.get_for_model(conta), object_id=conta.id, vinc_emp=conta.vinc_emp, forma_pgto=forma, valor=valor, txid=result.get("id"),
+        content_type=ContentType.objects.get_for_model(conta), object_id=conta.id, empresa=conta.empresa, forma_pgto=forma, valor=valor, txid=result.get("id"),
         qr_code=result.get("qr_code"), qr_base64=result.get("qr_base64"), gateway=forma.gateway, status="pendente"
     )
     return pagamento
@@ -123,7 +123,7 @@ def gerar_pagamentos_orcamento(orcamento):
             qr_code = result.get("qr_code")
             if not txid or not qr_code: continue
             pagamento = Pagamento.objects.create(
-                vinc_emp=orcamento.vinc_emp, content_type=ContentType.objects.get_for_model(orcamento), object_id=orcamento.id, forma_pgto=forma.formas_pgto, valor=Decimal(str(forma.valor)),
+                empresa=orcamento.empresa, content_type=ContentType.objects.get_for_model(orcamento), object_id=orcamento.id, forma_pgto=forma.formas_pgto, valor=Decimal(str(forma.valor)),
                 txid=txid, qr_code=qr_code, qr_base64=result.get("qr_base64"), gateway=forma.formas_pgto.gateway, status="pendente"
             )
             pagamentos_gerados.append({"txid": pagamento.txid, "qr_code": pagamento.qr_code, "qr_base64": pagamento.qr_base64, "valor": str(pagamento.valor)})

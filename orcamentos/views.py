@@ -73,7 +73,7 @@ def enviar_solicitacao(request):
     try: usuario_destino = Usuario.objects.get(codigo_local=usuario_destino_id, empresa=empresa)
     except Usuario.DoesNotExist: return JsonResponse({'error': 'Usuário destino não encontrado.'}, status=404)
     expiracao = timezone.now() + timedelta(minutes=3)
-    solicitacao = SolicitacaoPermissao.objects.create(vinc_emp=empresa, solicitante=usuario_logado, autorizado_por=usuario_destino, acao=acao, expira_em=expiracao)
+    solicitacao = SolicitacaoPermissao.objects.create(empresa=empresa, solicitante=usuario_logado, autorizado_por=usuario_destino, acao=acao, expira_em=expiracao)
     data_formatada = timezone.localtime(solicitacao.expira_em).strftime('%d/%m/%Y %H:%M')
     descricao = (
         f"{usuario_logado.first_name} solicitou liberação para "
@@ -87,7 +87,7 @@ def enviar_solicitacao(request):
 
 @login_required
 def verificar_status_solicitacao(request, solicitacao_id):
-    try: solicitacao = SolicitacaoPermissao.objects.get(codigo=solicitacao_id, vinc_emp=request.user.empresa)
+    try: solicitacao = SolicitacaoPermissao.objects.get(codigo=solicitacao_id, empresa=request.user.empresa)
     except SolicitacaoPermissao.DoesNotExist: return JsonResponse({'status': 'nao_encontrada'})
     if timezone.now() > solicitacao.expira_em and solicitacao.status == 'Pendente':
         solicitacao.status = 'Expirada'
@@ -100,7 +100,7 @@ def responder_solicitacao(request):
     solicitacao_id = request.POST.get('id')
     acao = request.POST.get('acao')
     if not solicitacao_id: return JsonResponse({'error': 'ID da solicitação não enviado'}, status=400)
-    try: solicitacao = SolicitacaoPermissao.objects.get(codigo=solicitacao_id, vinc_emp=request.user.empresa, autorizado_por=request.user)
+    try: solicitacao = SolicitacaoPermissao.objects.get(codigo=solicitacao_id, empresa=request.user.empresa, autorizado_por=request.user)
     except SolicitacaoPermissao.DoesNotExist: return JsonResponse({'error': 'Solicitação não encontrada'}, status=404)
     if timezone.now() > solicitacao.expira_em and solicitacao.status == 'Pendente':
         solicitacao.status = 'Expirada'
@@ -135,7 +135,7 @@ def liberar_com_senha(request):
 @login_required
 @require_POST
 def expirar_solicitacao(request):
-    try: solicitacao = SolicitacaoPermissao.objects.get(codigo=request.POST.get('id'), vinc_emp=request.user.empresa)
+    try: solicitacao = SolicitacaoPermissao.objects.get(codigo=request.POST.get('id'), empresa=request.user.empresa)
     except SolicitacaoPermissao.DoesNotExist: return JsonResponse({'status': 'nao_encontrada'})
     if solicitacao.status == 'Pendente':
         solicitacao.status = 'Expirada'
@@ -166,7 +166,7 @@ def lista_orcamentos(request):
     inicio_dia = datetime.combine(hoje, time.min)
     fim_dia = datetime.combine(hoje, time.max)
     formas_com_parcela = OrcamentoFormaPgto.objects.filter(orcamento=OuterRef('pk'), formas_pgto__gera_parcelas=True)
-    orcamentos = (Orcamento.objects.filter(vinc_emp=empresa).select_related('cli', 'vinc_fil', 'solicitante').prefetch_related('formas_pgto__formas_pgto')).annotate(
+    orcamentos = (Orcamento.objects.filter(empresa=empresa).select_related('cli', 'vinc_fil', 'solicitante').prefetch_related('formas_pgto__formas_pgto')).annotate(
         tem_forma_com_parcela=Exists(formas_com_parcela))
     # Aplica a regra de acesso às filiais
     orcamentos, aguardando_filial = aplicar_filtro_filial(request, orcamentos)
@@ -207,7 +207,7 @@ def lista_orcamentos(request):
     tot_canc_pg = sum((o.total or Decimal('0.00')) for o in orcamentos.object_list if o.situacao == 'Cancelado')
     return render(request, 'orcamentos/lista.html', {
     'orcamentos': orcamentos, 's': s, 'sit': f_s, 'fil': fil, 'cli': cli, 'tec': tec, 'dt_ini': dt_ini, 'dt_fim': dt_fim, 'p_dt': por_dt, 'tp_dt': tp_dt, 'reg': reg, 'ordem': ordem,
-    'filiais': Filial.objects.filter(vinc_emp=empresa), 'clientes': Cliente.objects.filter(vinc_emp=empresa), 'tecnicos': Tecnico.objects.filter(vinc_emp=empresa),
+    'filiais': Filial.objects.filter(empresa=empresa), 'clientes': Cliente.objects.filter(empresa=empresa), 'tecnicos': Tecnico.objects.filter(empresa=empresa),
     'tot_ab': tot_ab_pg, 'tot_fat': tot_fat_pg, 'tot_canc': tot_canc_pg, 'orc_ab': orc_ab_pg, 'orc_fat': orc_fat_pg, 'orc_canc': orc_canc_pg,
 })
 
@@ -240,10 +240,10 @@ def kanban_orcamentos(request):
     if situacao_ativa not in KANBAN_MODOS: situacao_ativa = "Aberto"
     modo = KANBAN_MODOS[situacao_ativa]
     # COMBOS
-    clientes    = Cliente.objects.filter(vinc_emp=empresa).only("codigo", "fantasia").order_by("fantasia")
-    solicitantes= Tecnico.objects.filter(vinc_emp=empresa).only("codigo", "nome").order_by("nome")
-    fornecedores= Fornecedor.objects.filter(vinc_emp=empresa).only("codigo", "fantasia").order_by("fantasia")
-    filiais     = Filial.objects.filter(vinc_emp=empresa).only("codigo", "fantasia").order_by("fantasia")
+    clientes    = Cliente.objects.filter(empresa=empresa).only("codigo", "fantasia").order_by("fantasia")
+    solicitantes= Tecnico.objects.filter(empresa=empresa).only("codigo", "nome").order_by("nome")
+    fornecedores= Fornecedor.objects.filter(empresa=empresa).only("codigo", "fantasia").order_by("fantasia")
+    filiais     = Filial.objects.filter(empresa=empresa).only("codigo", "fantasia").order_by("fantasia")
     # FILTROS
     filtros = {
         "cliente": request.GET.get("cliente", ""), "solicitante": request.GET.get("solicitante", ""), "fornecedor": request.GET.get("fornecedor", ""),
@@ -257,7 +257,7 @@ def kanban_orcamentos(request):
     # Verifica se o usuário informou algum período manualmente
     nenhuma_data= not any([request.GET.get("dt_inicial"),request.GET.get("dt_final"),request.GET.get("entrega_inicial"),request.GET.get("entrega_final"),request.GET.get("instalacao_inicial"),request.GET.get("instalacao_final"),])
     # RESUMO — sempre mostra totais dos dois modos no topo
-    qs_resumo_faturado = Orcamento.objects.filter(vinc_emp=empresa, situacao="Faturado",)
+    qs_resumo_faturado = Orcamento.objects.filter(empresa=empresa, situacao="Faturado",)
     # Sem filtro de período:
     # usa o mês atual pela data de emissão.
     if nenhuma_data:
@@ -282,7 +282,7 @@ def kanban_orcamentos(request):
     if resumo_faturado["total"] is None:
         resumo_faturado["total"] = Decimal("0.00")
     # RESUMO — ABERTOS
-    qs_resumo_aberto = Orcamento.objects.filter(vinc_emp=empresa, situacao="Aberto",)
+    qs_resumo_aberto = Orcamento.objects.filter(empresa=empresa, situacao="Aberto",)
     if nenhuma_data:
         qs_resumo_aberto = qs_resumo_aberto.filter(dt_emi__range=(inicio_mes, fim_mes))
     else:
@@ -300,7 +300,7 @@ def kanban_orcamentos(request):
     # CONTADORES POR COLUNA do modo ativo (antes do AJAX)
     contadores = {}
     for col in modo["colunas"]:
-        filtro_col = {"vinc_emp": empresa, "situacao": situacao_ativa, modo["campo"]: col,}
+        filtro_col = {"empresa": empresa, "situacao": situacao_ativa, modo["campo"]: col,}
         qs_contador = Orcamento.objects.filter(**filtro_col)
         # Período padrão: mês atual
         if nenhuma_data:
@@ -348,7 +348,7 @@ def kanban_dados(request):
     modo = KANBAN_MODOS[situacao_ativa]
     STATUS = modo["colunas"]
     campo_coluna = modo["campo"]   # "status" ou "ocasiao"
-    qs = (Orcamento.objects.filter(vinc_emp=empresa).select_related("cli", "solicitante", "fornecedor", "vinc_fil", "tabela_preco")
+    qs = (Orcamento.objects.filter(empresa=empresa).select_related("cli", "solicitante", "fornecedor", "vinc_fil", "tabela_preco")
         .prefetch_related(Prefetch("portas", queryset=(PortaOrcamento.objects.select_related().prefetch_related("fotos", "produtos__produto", "adicionais__produto"))), "formas_pgto",)
         .annotate(qtd_portas=Count("portas",distinct=True),qtd_produtos=Count("portas__produtos",distinct=True),qtd_adicionais=Count("portas__adicionais",distinct=True),)
     )
@@ -464,7 +464,7 @@ def alterar_status_orc_kanban(request):
     if novo_valor not in modo["colunas"]: return JsonResponse({"ok": False, "erro": "Valor inválido para este modo."}, status=400)
     try:
         with transaction.atomic():
-            orc = Orcamento.objects.select_for_update().get(codigo=cod_orc, vinc_emp=empresa)
+            orc = Orcamento.objects.select_for_update().get(codigo=cod_orc, empresa=empresa)
             valor_anterior = getattr(orc, campo_coluna)
             if valor_anterior == novo_valor: return JsonResponse({"ok": True, "status": novo_valor})
             setattr(orc, campo_coluna, novo_valor)
@@ -476,7 +476,7 @@ def alterar_status_orc_kanban(request):
 @login_required
 def detalhes_orc_ajax(request, codigo):
     try:
-        o = get_object_or_404(Orcamento.objects.prefetch_related('portas__produtos__produto__unidProd', 'portas__adicionais__produto__unidProd', 'portas__fotos'), codigo=codigo, vinc_emp=request.user.empresa)
+        o = get_object_or_404(Orcamento.objects.prefetch_related('portas__produtos__produto__unidProd', 'portas__adicionais__produto__unidProd', 'portas__fotos'), codigo=codigo, empresa=request.user.empresa)
         portas_data = []
         for porta in o.portas.all().order_by('numero'):
             produtos = []
@@ -524,11 +524,11 @@ def add_orcamento(request):
     try:
         with transaction.atomic():
             o = form.save(commit=False)
-            if o.cli.vinc_emp != empresa: raise PermissionError("Cliente não pertence à empresa.")
-            if o.vinc_fil.vinc_emp != empresa: raise PermissionError("Filial não pertence à empresa.")
+            if o.cli.empresa != empresa: raise PermissionError("Cliente não pertence à empresa.")
+            if o.vinc_fil.empresa != empresa: raise PermissionError("Filial não pertence à empresa.")
             o.dt_emi = timezone.now()
             o.situacao = 'Aberto'
-            o.vinc_emp = empresa
+            o.empresa = empresa
             o.save()
             o.num_orcamento = f"{timezone.now():%Y-}{o.codigo}"
             o.desconto  = parse_decimal(request.POST.get("desconto")  or "0")
@@ -582,8 +582,8 @@ def add_orcamento(request):
 def att_orcamento(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    orcamento = get_object_or_404(Orcamento.objects.prefetch_related('portas__produtos__produto', 'portas__adicionais__produto'), codigo=codigo, vinc_emp=empresa)
-    it_old = Orcamento.objects.get(codigo=orcamento.codigo,vinc_emp=empresa)
+    orcamento = get_object_or_404(Orcamento.objects.prefetch_related('portas__produtos__produto', 'portas__adicionais__produto'), codigo=codigo, empresa=empresa)
+    it_old = Orcamento.objects.get(codigo=orcamento.codigo,empresa=empresa)
     if not request.user.has_perm('orcamentos.change_orcamento'):
         messages.info(request, 'Você não tem permissão para editar orçamentos.')
         return redirect('/orcamentos/lista/')
@@ -683,7 +683,7 @@ def _salvar_produtos_porta(porta, produtos, empresa):
         if not isinstance(item, dict): continue
         cod = item.get("codProd")
         if not cod: continue
-        try: produto = Produto.objects.get(codigo=cod, vinc_emp=empresa)
+        try: produto = Produto.objects.get(codigo=cod, empresa=empresa)
         except Produto.DoesNotExist: continue
         qtd = Decimal(str(item.get("qtdProd") or "0"))
         vl_unit  = Decimal(str(item.get("vl_unit")  or "0"))
@@ -696,7 +696,7 @@ def _salvar_adicionais_porta(porta, adicionais, empresa, lados_antigos=None, num
         if not isinstance(item, dict): continue
         cod = item.get("codProd")
         if not cod: continue
-        try: produto = Produto.objects.get(codigo=cod, vinc_emp=empresa)
+        try: produto = Produto.objects.get(codigo=cod, empresa=empresa)
         except Produto.DoesNotExist: continue
         qtd  = Decimal(str(item.get("qtdProd") or "0"))
         lado = (item.get("lado") or "").strip()
@@ -728,7 +728,7 @@ def _salvar_formas_pgto(orcamento, json_str, empresa, limpar_anteriores=False):
         parcelas = int(f.get("parcelas") or 1)
         dias     = int(f.get("dias") or 0)
         if not forma_id or valor < Decimal("0.01"): continue
-        try: fp = FormaPgto.objects.get(codigo=forma_id, vinc_emp=empresa)
+        try: fp = FormaPgto.objects.get(codigo=forma_id, empresa=empresa)
         except FormaPgto.DoesNotExist: continue
         OrcamentoFormaPgto.objects.create(orcamento=orcamento, formas_pgto=fp, valor=valor, parcelas=parcelas, dias_intervalo=dias)
 
@@ -757,7 +757,7 @@ def clonar_orcamento(request, codigo):
     portas_json = []
     empresa = request.user.empresa
     form = None
-    orcamento = get_object_or_404(Orcamento, codigo=codigo, vinc_emp=empresa)
+    orcamento = get_object_or_404(Orcamento, codigo=codigo, empresa=empresa)
     if not request.user.has_perm('orcamentos.clonar_orcamento'):
         messages.info(request, 'Você não tem permissão para clonar orçamentos.')
         return redirect('/orcamentos/lista/')
@@ -789,7 +789,7 @@ def clonar_orcamento(request, codigo):
             novo.codigo = None
             novo.dt_emi = timezone.now()
             novo.situacao = "Aberto"
-            novo.vinc_emp = orcamento.vinc_emp
+            novo.empresa = orcamento.empresa
             novo.save()
             novo.num_orcamento = f"{timezone.now():%Y-}{novo.codigo}"
             novo.save(update_fields=["num_orcamento"])
@@ -804,7 +804,7 @@ def clonar_orcamento(request, codigo):
                     parcelas = int(f.get("parcelas") or 1)
                     dias = int(f.get("dias") or 0)
                     if not forma_id or valor < Decimal("0.01"): continue
-                    try: fp = FormaPgto.objects.get(codigo=forma_id, vinc_emp=request.user.empresa)
+                    try: fp = FormaPgto.objects.get(codigo=forma_id, empresa=request.user.empresa)
                     except FormaPgto.DoesNotExist: continue
                     OrcamentoFormaPgto.objects.create(orcamento=novo, formas_pgto=fp, valor=valor, parcelas=parcelas, dias_intervalo=dias)
             else:
@@ -869,7 +869,7 @@ def del_orcamento(request, codigo):
         return redirect('lista-orcamentos')
     try:
         with transaction.atomic():
-            o = get_object_or_404(Orcamento, codigo=codigo, vinc_emp=request.user.empresa)
+            o = get_object_or_404(Orcamento, codigo=codigo, empresa=request.user.empresa)
             if o.situacao in ['Faturado', 'Cancelado']:
                 messages.warning(request, 'Orçamentos só podem ser deletados com situação Aberto!')
                 return redirect('lista-orcamentos')
@@ -897,9 +897,9 @@ def faturar_orcamento(request, codigo):
     if not request.user.has_perm('orcamentos.faturar_orcamento'):
         messages.warning(request, 'Você não tem permissão para faturar orçamentos!')
         return redirect('/orcamentos/lista/')
-    o = get_object_or_404(Orcamento.objects.select_related('cli', 'vinc_fil', 'vinc_emp')
+    o = get_object_or_404(Orcamento.objects.select_related('cli', 'vinc_fil', 'empresa')
         .prefetch_related('formas_pgto__formas_pgto','portas__produtos__produto','portas__adicionais__produto',),
-        codigo=codigo,vinc_emp=empresa
+        codigo=codigo,empresa=empresa
     )
     if o.situacao == 'Faturado':
         messages.warning(request, f'O orçamento {o.codigo} já foi faturado.')
@@ -924,7 +924,7 @@ def faturar_orcamento(request, codigo):
             # BAIXA DE ESTOQUE
             estoque = o.vinc_fil.estoque.estoque_padrao
             for produto_id, quantidade in quantidades.items():
-                produto = Produto.objects.filter(id=produto_id,vinc_emp=empresa).first()
+                produto = Produto.objects.filter(id=produto_id,empresa=empresa).first()
                 if not produto:
                     raise ValueError(f'Produto ID {produto_id} não encontrado para esta empresa.')
                 retirar_estoque(estoque=estoque,produto=produto,quantidade=quantidade,usuario=request.user,descricao=f'Baixa referente ao faturamento do orçamento {o.codigo}',
@@ -941,7 +941,7 @@ def faturar_orcamento(request, codigo):
                 parcelas = forma.parcelas or 1
                 valor_parcela = (Decimal(forma.valor) / parcelas).quantize(Decimal('0.01'))
                 for i in range(parcelas):
-                    ContaReceber.objects.create(data_emissao=o.dt_emi,vinc_emp=o.vinc_emp,vinc_fil=o.vinc_fil,orcamento=o,cliente=o.cli,
+                    ContaReceber.objects.create(data_emissao=o.dt_emi,empresa=o.empresa,vinc_fil=o.vinc_fil,orcamento=o,cliente=o.cli,
                         forma_pgto=forma.formas_pgto,num_conta=f'O-{o.codigo}',valor=valor_parcela,data_vencimento=(
                             timezone.now().date() + timedelta(days=forma.dias_intervalo * (i + 1))
                         ),situacao='Aberta'
@@ -975,7 +975,7 @@ def gerar_pagamento_orcamento(request, orcamento_id):
     empresa = request.user.empresa
     try:
         with transaction.atomic():
-            orcamento = get_object_or_404(Orcamento, codigo=orcamento_id, vinc_emp=empresa)
+            orcamento = get_object_or_404(Orcamento, codigo=orcamento_id, empresa=empresa)
             from django.contrib.contenttypes.models import ContentType
             ct = ContentType.objects.get_for_model(orcamento)
             if Pagamento.objects.filter(content_type=ct, object_id=orcamento.codigo).exists(): return JsonResponse({"erro": "Pagamento já gerado."}, status=400)
@@ -999,7 +999,7 @@ def gerar_pagamento_orcamento(request, orcamento_id):
 
 @login_required
 def status_pagamento_orcamento(request, orcamento_id):
-    orcamento = get_object_or_404(Orcamento, codigo=orcamento_id, vinc_emp=request.user.empresa)
+    orcamento = get_object_or_404(Orcamento, codigo=orcamento_id, empresa=request.user.empresa)
     ct = ContentType.objects.get_for_model(orcamento)
     pagamentos = Pagamento.objects.filter(content_type=ct, object_id=orcamento.codigo)
     data = [{"txid": p.txid, "status": p.status, "valor": str(p.valor)} for p in pagamentos]
@@ -1009,7 +1009,7 @@ def status_pagamento_orcamento(request, orcamento_id):
 @login_required
 def cancelar_orcamento(request, codigo):
     empresa = request.user.empresa
-    o = get_object_or_404(Orcamento.objects.prefetch_related('portas__produtos__produto','portas__adicionais__produto'), codigo=codigo, vinc_emp=empresa)
+    o = get_object_or_404(Orcamento.objects.prefetch_related('portas__produtos__produto','portas__adicionais__produto'), codigo=codigo, empresa=empresa)
     if not request.user.has_perm('orcamentos.cancelar_orcamento'):
         messages.info(request, 'Você não tem permissão para cancelar orçamentos!')
         return redirect('/orcamentos/lista/')
@@ -1020,11 +1020,11 @@ def cancelar_orcamento(request, codigo):
     try:
         with transaction.atomic():
             if o.situacao == 'Faturado':
-                contas_pagas = ContaReceber.objects.filter(orcamento=o, vinc_emp=o.vinc_emp, vinc_fil=o.vinc_fil, situacao='Paga').exists()
+                contas_pagas = ContaReceber.objects.filter(orcamento=o, empresa=o.empresa, vinc_fil=o.vinc_fil, situacao='Paga').exists()
                 if contas_pagas:
                     messages.error(request, 'Não é possível cancelar: existem contas já recebidas.')
                     return redirect('/orcamentos/lista/?s=' + str(o.codigo))
-                ContaReceber.objects.filter(orcamento=o, vinc_emp=o.vinc_emp, vinc_fil=o.vinc_fil, situacao='Aberta').delete()
+                ContaReceber.objects.filter(orcamento=o, empresa=o.empresa, vinc_fil=o.vinc_fil, situacao='Aberta').delete()
                 # 🔄 DEVOLUÇÃO DE ESTOQUE
                 quantidades = defaultdict(Decimal)
                 for porta in o.portas.all():
@@ -1034,7 +1034,7 @@ def cancelar_orcamento(request, codigo):
                         quantidades[item.produto_id] += Decimal(str(item.quantidade or 0))
                 estoque = o.vinc_fil.estoque.estoque_padrao
                 for produto_id, quantidade in quantidades.items():
-                    p = Produto.objects.filter(id=produto_id,vinc_emp=empresa).first()
+                    p = Produto.objects.filter(id=produto_id,empresa=empresa).first()
                     if not p:
                         raise ValueError(f'Produto ID {produto_id} não encontrado para esta empresa.')
                     adicionar_estoque(estoque=estoque,produto=p,quantidade=quantidade,usuario=request.user,descricao=f'Estorno referente ao cancelamento do orçamento {o.codigo}')
@@ -1064,8 +1064,8 @@ def alterar_status_orcamento(request):
         orc_id = request.POST.get("id")
         novo_status = request.POST.get("status")
         if not orc_id or not novo_status: return JsonResponse({"status": "erro", "mensagem": "Dados inválidos"}, status=400)
-        orc = get_object_or_404(Orcamento, codigo=orc_id, vinc_emp=request.user.empresa)
-        it_old = Orcamento.objects.get(codigo=orc.codigo, vinc_emp=request.user.empresa)
+        orc = get_object_or_404(Orcamento, codigo=orc_id, empresa=request.user.empresa)
+        it_old = Orcamento.objects.get(codigo=orc.codigo, empresa=request.user.empresa)
         orc.status = novo_status
         orc.save(update_fields=["status"])
         registrar_log(request, "ALTERAR", "Orçamento", orc.codigo, f"Alterou o status da operação da(s) Porta(s) de Enrolar do Orçamento: {orc.codigo}", orc.id, gerar_alteracoes(it_old, orc))
@@ -1074,7 +1074,7 @@ def alterar_status_orcamento(request):
 
 @login_required
 def imprimir_comprovante(request, codigo):
-    orcamento = get_object_or_404(Orcamento, codigo=codigo, vinc_emp=request.user.empresa)
+    orcamento = get_object_or_404(Orcamento, codigo=codigo, empresa=request.user.empresa)
     formas_pgto = orcamento.formas_pgto.all()
     # Criando uma lista de formas convertidas para uso no template
     orcamento.formas_convertidas = [{"id": f.codigo, "descricao": f.formas_pgto.descricao if hasattr(f, 'formas_pgto') else str(f), "valor": float(f.valor)} for f in formas_pgto]
@@ -1089,7 +1089,7 @@ times_bold_italic = os.path.join(settings.BASE_DIR, "static", "fonts", "Times-Bo
 
 @login_required
 def imprimir_comp_a4(request, codigo):
-    orcamento = get_object_or_404(Orcamento, codigo=codigo, vinc_emp=request.user.empresa)
+    orcamento = get_object_or_404(Orcamento, codigo=codigo, empresa=request.user.empresa)
     buffer = BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     larg_pag, alt_pag = A4
@@ -1188,7 +1188,7 @@ def imprimir_comp_a4(request, codigo):
 
 @login_required
 def pdf_contrato_html(request, codigo):
-    o = Orcamento.objects.prefetch_related('portas__produtos__produto', 'portas__adicionais__produto').get(codigo=codigo, vinc_emp=request.user.empresa)
+    o = Orcamento.objects.prefetch_related('portas__produtos__produto', 'portas__adicionais__produto').get(codigo=codigo, empresa=request.user.empresa)
     portas = o.portas.all().order_by('numero')
     formas_pgto = o.formas_pgto.all()
     linhas_formas = max(formas_pgto.count(), 4)
@@ -1225,7 +1225,7 @@ def img_base64(path):
 
 @login_required
 def pdf_proposta_html(request, codigo):
-    o = Orcamento.objects.get(codigo=codigo, vinc_emp=request.user.empresa)
+    o = Orcamento.objects.get(codigo=codigo, empresa=request.user.empresa)
     portas = o.portas.all().order_by('numero')
     for porta in portas:
         porta.tem_portinhola = porta.adicionais.filter(produto__desc_prod__iexact="PORTINHOLA", quantidade__gte=1).exists()
@@ -1253,7 +1253,7 @@ def pdf_proposta_html(request, codigo):
 def pdf_orcamento_html(request, codigo):
     o = Orcamento.objects.prefetch_related(Prefetch('portas__produtos',queryset=PortaProduto.objects.select_related('produto').order_by('produto__desc_prod')),
         Prefetch('portas__adicionais',queryset=PortaAdicional.objects.select_related('produto').order_by('produto__desc_prod'))
-    ).get(codigo=codigo, vinc_emp=request.user.empresa)
+    ).get(codigo=codigo, empresa=request.user.empresa)
     portas = o.portas.all().order_by('numero')
     formas_pgto = o.formas_pgto.all()
     linhas_formas = max(formas_pgto.count(), 4)
@@ -1286,7 +1286,7 @@ def pdf_orcamento_html(request, codigo):
 def pdf_producao_html(request, codigo):
     o = get_object_or_404(
         Orcamento.objects.select_related('vinc_fil','cli','solicitante',).prefetch_related(Prefetch('portas__produtos', queryset=PortaProduto.objects.select_related('produto').order_by('produto__desc_prod')),
-            Prefetch('portas__adicionais',queryset=PortaAdicional.objects.select_related('produto').exclude(produto__especifico='Serviço/Transporte').order_by('produto__desc_prod')), 'portas',), codigo=codigo, vinc_emp=request.user.empresa)
+            Prefetch('portas__adicionais',queryset=PortaAdicional.objects.select_related('produto').exclude(produto__especifico='Serviço/Transporte').order_by('produto__desc_prod')), 'portas',), codigo=codigo, empresa=request.user.empresa)
     portas = o.portas.all().order_by('numero')
     logo_base64 = None
     if o.vinc_fil and o.vinc_fil.logo:
@@ -1315,7 +1315,7 @@ def pdf_producao_html(request, codigo):
 
 @login_required
 def recibo_orcamento(request, codigo):
-    orcamento = get_object_or_404(Orcamento.objects.select_related("cli", "vinc_emp", "vinc_fil").prefetch_related("formas_pgto__formas_pgto"), codigo=codigo, vinc_emp=request.user.empresa)
+    orcamento = get_object_or_404(Orcamento.objects.select_related("cli", "empresa", "vinc_fil").prefetch_related("formas_pgto__formas_pgto"), codigo=codigo, empresa=request.user.empresa)
     logo_base64 = None
     if orcamento.vinc_fil and orcamento.vinc_fil.logo:
         logo_path = os.path.join(settings.MEDIA_ROOT, str(orcamento.vinc_fil.logo))
@@ -1347,7 +1347,7 @@ def enviar_orcamento_whatsapp(request, codigo):
     o = Orcamento.objects.select_related('cli', 'vinc_fil',).prefetch_related(Prefetch('portas__produtos',queryset=PortaProduto.objects.select_related('produto'
             ).order_by('produto__desc_prod')
         ),Prefetch('portas__adicionais',queryset=PortaAdicional.objects.select_related('produto').order_by('produto__desc_prod'))
-    ).get(codigo=codigo,vinc_emp=request.user.empresa)
+    ).get(codigo=codigo,empresa=request.user.empresa)
     try:
         config_whatsapp = o.vinc_fil.whatsapp
     except FilialWhatsApp.DoesNotExist:
@@ -1413,7 +1413,7 @@ def enviar_orcamento_whatsapp(request, codigo):
 def enviar_proposta_whatsapp(request, codigo):
     o = get_object_or_404(
         Orcamento.objects.select_related('vinc_fil','cli','solicitante',).prefetch_related(Prefetch('portas__produtos', queryset=PortaProduto.objects.select_related('produto').order_by('produto__desc_prod')),
-            Prefetch('portas__adicionais',queryset=PortaAdicional.objects.select_related('produto').exclude(produto__especifico='Serviço/Transporte').order_by('produto__desc_prod')), 'portas',), codigo=codigo, vinc_emp=request.user.empresa)
+            Prefetch('portas__adicionais',queryset=PortaAdicional.objects.select_related('produto').exclude(produto__especifico='Serviço/Transporte').order_by('produto__desc_prod')), 'portas',), codigo=codigo, empresa=request.user.empresa)
     try:
         config_whatsapp = o.vinc_fil.whatsapp
     except FilialWhatsApp.DoesNotExist:
@@ -1432,7 +1432,7 @@ def enviar_proposta_whatsapp(request, codigo):
             numero = f'55{numero}'
         if not numero:
             return JsonResponse({'success': False,'message': 'O telefone do cliente é inválido.'}, status=400)
-        o = Orcamento.objects.get(codigo=codigo, vinc_emp=request.user.empresa)
+        o = Orcamento.objects.get(codigo=codigo, empresa=request.user.empresa)
         portas = o.portas.all().order_by('numero')
         for porta in portas:
             porta.tem_portinhola = porta.adicionais.filter(produto__desc_prod__iexact="PORTINHOLA", quantidade__gte=1).exists()

@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load crispy_forms_tags %}
+{% block title %}Alterar Transferência{% endblock %}
+{% block content %}
+<div class="container-fluid bg-white">
+    <nav style="--bs-breadcrumb-divider: '>';" aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{% url 'inicio' %}" id="item-naveg">Principal</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'lista_transferencias' %}" id="item-naveg">Transferências</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Alterar</li>
+        </ol>
+    </nav>
+    <div class="formularios">
+        <form method="POST" id="createForm">
+            {% csrf_token %}
+            <input type="hidden" name="itens_json" id="itens_json" value="{{ itens_json }}">
+            <input type="hidden" name="efetivar" id="efetivar" value="0">
+            {% if form %}
+                {% if error_messages %}
+                    <div id="toast-messages" data-messages='[
+                        {"text": "{% for message in error_messages %}{{ message }}<br>{% endfor %}", "tag": "error"}
+                    ]'></div>
+                {% endif %}
+                <div class="card">
+                    <div class="card-header"><span>ALTERAÇÃO DE TRANSFERÊNCIA DE ESTOQUE</span></div>
+                    <div class="card-body">
+                        <div class="form-modern">
+
+                            <div class="form-section">
+                                <div class="form-section-title">
+                                    <div class="form-section-icon"><i class="fa-solid fa-right-left"></i></div>
+                                    <div>
+                                        <h6>Dados da Transferência</h6>
+                                        <small>Origem e destino da mercadoria</small>
+                                    </div>
+                                </div>
+                                <div class="row g-1">
+                                    <div class="col-md-3">{{ form.filial_origem|as_crispy_field }}</div>
+                                    <div class="col-md-3">{{ form.estoque_origem|as_crispy_field }}</div>
+                                    <div class="col-md-3">{{ form.filial_destino|as_crispy_field }}</div>
+                                    <div class="col-md-3">{{ form.estoque_destino|as_crispy_field }}</div>
+                                    <div class="col-md-12">{{ form.observacao|as_crispy_field }}</div>
+                                </div>
+                            </div>
+
+                            <div class="form-section">
+                                <div class="form-section-title">
+                                    <div class="form-section-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
+                                    <div>
+                                        <h6>Itens</h6>
+                                        <small>Informe o código (Enter) ou pesquise pela descrição</small>
+                                    </div>
+                                </div>
+                                <div class="row g-1">
+                                    <div class="col-md-2">
+                                        <label class="form-label" for="id_cod_produtoT">Código</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" id="id_cod_produtoT" class="form-control form-control-sm border-dark-subtle" autocomplete="off">
+                                            <button type="button" class="btn btn-dark" id="btn-busca-desc" title="Pesquisar por descrição"><i class="fa-solid fa-magnifying-glass"></i></button>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Descrição</label>
+                                        <input type="text" id="id_desc_prodT" class="form-control form-control-sm border-dark-subtle" readonly tabindex="-1">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">Marca</label>
+                                        <input type="text" id="id_marcaProdT" class="form-control form-control-sm border-dark-subtle" readonly tabindex="-1">
+                                    </div>
+                                    <div class="col-md-1">
+                                        <label class="form-label">Unid.</label>
+                                        <input type="text" id="id_unidProdutoT" class="form-control form-control-sm border-dark-subtle" readonly tabindex="-1">
+                                    </div>
+                                    <div class="col-md-1">
+                                        <label class="form-label">Grupo</label>
+                                        <input type="text" id="id_grupoProdT" class="form-control form-control-sm border-dark-subtle" readonly tabindex="-1">
+                                    </div>
+                                    <div class="col-md-1">
+                                        <label class="form-label">Saldo na origem</label>
+                                        <input type="text" id="id_saldoProdT" class="form-control form-control-sm border-dark-subtle text-end campo-3-casas" readonly tabindex="-1">
+                                    </div>
+                                    <div class="col-md-1">
+                                        <label class="form-label" for="id_quantidadeT">Quantidade</label>
+                                        <input type="text" id="id_quantidadeT" class="form-control form-control-sm border-dark-subtle text-end campo-3-casas" inputmode="decimal" autocomplete="off">
+                                    </div>
+                                    <div class="col-md-1 d-flex align-items-end">
+                                        <button type="button" class="btn btn-dark btn-sm w-100" id="btn-add-item"><i class="fas fa-plus me-1"></i></button>
+                                    </div>
+                                </div>
+                                <div class="table-responsive mt-2">
+                                    <table class="table table-sm table-hover align-middle mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th class="text-center" style="width:90px">Código</th>
+                                                <th>Descrição</th>
+                                                <th class="text-center" style="width:70px">Unid.</th>
+                                                <th>Marca</th>
+                                                <th class="text-end" style="width:120px">Saldo origem</th>
+                                                <th class="text-end" style="width:150px">Quantidade</th>
+                                                <th class="text-center" style="width:60px">Ação</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tb-itens"></tbody>
+                                    </table>
+                                    <div id="sem-itens" class="text-center text-muted py-3">
+                                        <i class="fas fa-folder-open fs-4 d-block mb-1 opacity-50"></i> Nenhum item adicionado.
+                                    </div>
+                                </div>
+                                <div class="text-end small mt-1">
+                                    Itens: <span class="badge bg-secondary" id="tot-itens">0</span>
+                                    &nbsp; Quantidade total: <span class="badge bg-dark" id="tot-qtd">0,000</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-footer">
+                        <div class="base_botao">
+                            <button type="button" class="btn btn-success botoes" id="btnCriarTransf">Alterar</button>
+                            <a href="#" class="btn btn-secondary botoes" id="voltarBtn" style="margin-right: 10px;">Voltar</a>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </form>
+    </div>
+    <!-- Modal de confirmação -->
+    <div class="modal fade" id="staticBackdrop" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header titulo-modal">
+                    <h1 class="modal-title fs-5" id="staticBackdropLabel"><i class="fa-regular fa-circle-question"></i> Confirmação!</h1>
+                </div>
+                <div class="modal-body"><p id="msg-confirmacao">Você confirma a ALTERAÇÃO DA TRANSFERÊNCIA?</p></div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#loadingModal" id="confirmBtn"><u>S</u>im</button>
+                    <button type="button" class="btn btn-secondary" id="btnRecusa" data-bs-dismiss="modal"><u>N</u>ão</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Modal de busca por descrição -->
+    <div class="modal fade" id="modalBuscaProd" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header titulo-modal">
+                    <h5 class="modal-title"><i class="fas fa-search"></i> Pesquisar Produto</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="input-group input-group-sm mb-2">
+                        <input type="text" id="busca-desc-termo" class="form-control border-dark-subtle" placeholder="Digite a descrição (mín. 2 caracteres)..." autocomplete="off">
+                        <button type="button" class="btn btn-dark" id="btn-busca-desc-go"><i class="fa-solid fa-magnifying-glass"></i></button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th class="text-center">Código</th><th>Descrição</th><th>Marca</th><th class="text-center">Unid.</th><th class="text-end">Saldo origem</th></tr>
+                            </thead>
+                            <tbody id="tb-busca-prod"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="busca-prev" disabled><i class="fas fa-chevron-left"></i></button>
+                        <span class="mx-2 small" id="busca-pag-info"></span>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="busca-next" disabled><i class="fas fa-chevron-right"></i></button>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    window.TRANSF_CFG = {
+        urlBusca: "/produtos/lista_ajax_ent/",urlSaldo: "{% url 'saldo-produto-estoque' %}",urlEstoquePadrao: "{% url 'estoque_padrao_filial' 0 %}".replace('/0/', '/__COD__/')
+    };
+</script>
+{% endblock %}

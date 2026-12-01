@@ -56,7 +56,7 @@ def lista_usuarios(request):
     if filial_user is None: usuarios = Usuario.objects.none()
     else:
         filial_principal = (filial_user if filial_user.principal else filial_user.vinculada_a)
-        filiais_ids = (Filial.objects.filter(vinc_emp=empresa).filter(Q(codigo=filial_principal.codigo) | Q(vinculada_a=filial_principal)).values_list('id', flat=True))
+        filiais_ids = (Filial.objects.filter(empresa=empresa).filter(Q(codigo=filial_principal.codigo) | Q(vinculada_a=filial_principal)).values_list('id', flat=True))
         usuarios = (Usuario.objects.filter(empresa=empresa, filial_user_id__in=filiais_ids).select_related('filial_user'))
     # BUSCA POR DESCRIÇÃO
     if tp == 'desc' and s:

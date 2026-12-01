@@ -15,7 +15,7 @@ def caminho_foto_vao_orcamento(instance, filename):
 
 class SolicitacaoPermissao(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE, related_name='solicitacoes_permissao')
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE, related_name='solicitacoes_permissao')
     solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="solicitacoes_criadas")
     autorizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="solicitacoes_autorizadas")
     acao = models.CharField(max_length=100)
@@ -25,17 +25,17 @@ class SolicitacaoPermissao(models.Model):
     def esta_ativa(self):
         return self.status == 'Pendente' and timezone.now() < self.expira_em
     def save(self, *args, **kwargs):
-        if self.vinc_emp and not self.codigo:
+        if self.empresa and not self.codigo:
             with transaction.atomic():
-                ult = (Orcamento.objects.select_for_update().filter(vinc_emp=self.vinc_emp).aggregate(models.Max('codigo'))['codigo__max'] or 0)
+                ult = (Orcamento.objects.select_for_update().filter(empresa=self.empresa).aggregate(models.Max('codigo'))['codigo__max'] or 0)
                 self.codigo = ult + 1
-                if not self.vinc_emp_id:
+                if not self.empresa_id:
                     if self.solicitante and getattr(self.solicitante, 'empresa', None):
-                        self.vinc_emp = self.solicitante.empresa
+                        self.empresa = self.solicitante.empresa
                 super().save(*args, **kwargs)
         else:
-            if not self.vinc_emp_id:
-                if self.solicitante and getattr(self.solicitante, 'empresa', None): self.vinc_emp = self.solicitante.empresa
+            if not self.empresa_id:
+                if self.solicitante and getattr(self.solicitante, 'empresa', None): self.empresa = self.solicitante.empresa
             super().save(*args, **kwargs)
 
 def remove_accents(input_str):
@@ -44,7 +44,7 @@ def remove_accents(input_str):
 
 class Orcamento(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey('filiais.Filial', on_delete=models.PROTECT, null=True, db_index=True)
     tabela_preco = models.ForeignKey('tabelas_preco.TabelaPreco', on_delete=models.PROTECT, null=True, blank=True)
     cli = models.ForeignKey(Cliente, on_delete=models.PROTECT, null=True, db_index=True)
@@ -116,9 +116,9 @@ class Orcamento(models.Model):
         self.nome_cli = getattr(self.cli, "fantasia", "").strip().upper()
         self.nome_fornecedor = getattr(self.fornecedor, "fantasia", "").strip().upper()
         self.fantasia_emp = getattr(self.vinc_fil, "fantasia", "").strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Orcamento.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Orcamento.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
         super().save(*args, **kwargs)
 
@@ -131,7 +131,7 @@ class Orcamento(models.Model):
             ("vender_sem_estoque_orc", "Pode vender sem estoque em orçamentos"),
             ("enviar_orcamento_whatsapp", "Pode enviar orçamentos pelo Whatsapp"),
         ]
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_orcamento_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_orcamento_empresa')]
 
 class PortaOrcamento(models.Model):
     TIPO_LAMINA_CHOICES = [

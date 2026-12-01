@@ -1,0 +1,201 @@
+
+<!DOCTYPE html>
+{% load custom_filters %}
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Relatório - Inventário Valorizado</title>
+    <style>
+        @page {
+            size: A4 landscape;margin: 12mm 10mm 12mm 10mm;
+            @bottom-left {content: "ALLITEC SISTEMAS | INVENTÁRIO VALORIZADO";font-size: 8px;color: #64748b;}
+            @bottom-right {content: "Página " counter(page) " de " counter(pages);font-size: 8px;color: #64748b;}
+        }
+        * {box-sizing: border-box;}
+        body {font-family: Arial, Helvetica, sans-serif;color: #1e293b;font-size: 9px;margin: 0;}
+        /* CABEÇALHO */
+        .cabecalho {background: #364c94;color: #ffffff;padding: 18px 20px;border-radius: 7px;margin-bottom: 16px;}
+        .cabecalho-topo {width: 100%;}
+        .cabecalho h1 {font-size: 20px;margin: 0;font-weight: bold;letter-spacing: 0.4px;}
+        .cabecalho .tipo-relatorio {display: inline-block;margin-top: 6px;font-size: 9px;color: #bfdbfe;text-transform: uppercase;letter-spacing: 1px;}
+        .cabecalho .empresa-info {text-align: right;font-size: 9px;color: #cbd5e1;}
+        .linha-cabecalho {border-top: 1px solid #334155;margin-top: 13px;padding-top: 10px;}
+        .cabecalho table {width: 100%;border-collapse: collapse;}
+        .cabecalho td {vertical-align: top;}
+        /* FILTROS */
+        .filtros {width: 100%;margin-bottom: 15px;border-collapse: collapse;}
+        .filtros td {width: 25%;padding: 9px 10px;background: #f8fafc;border: 1px solid #e2e8f0;}
+        .filtro-label {font-size: 8px;color: #64748b;text-transform: uppercase;margin-bottom: 4px;font-weight: bold;}
+        .filtro-valor {font-size: 10px;font-weight: bold;color: #1e293b;}
+        /* CARDS RESUMO */
+        .resumo {width: 100%;border-collapse: separate;border-spacing: 8px 0;margin: 0 -8px 18px -8px;}
+        .resumo td {width: 33.33%;background: #ffffff;border: 1px solid #e2e8f0;border-left: 4px solid #2563eb;padding: 12px 14px;vertical-align: middle;}
+        .resumo td:nth-child(2) {border-left-color: #0f766e;}
+        .resumo td:nth-child(3) {border-left-color: #7c3aed;}
+        .resumo-label {font-size: 8px;text-transform: uppercase;letter-spacing: 0.5px;color: #64748b;font-weight: bold;margin-bottom: 6px;}
+        .resumo-valor {font-size: 17px;font-weight: bold;color: #0f172a;}
+        .resumo td:nth-child(3) .resumo-valor {color: #172554;}
+        /* TABELA PRINCIPAL */
+        table.relatorio {width: 100%;border-collapse: collapse;table-layout: auto;}
+        table.relatorio thead {display: table-header-group;}
+        table.relatorio th {background: #1e293b;color: #ffffff;padding: 8px 6px;border: 1px solid #1e293b;text-align: left;font-size: 8px;text-transform: uppercase;letter-spacing: 0.3px;}
+        table.relatorio td {border-bottom: 1px solid #e2e8f0;padding: 7px 6px;vertical-align: middle;}
+        table.relatorio tbody tr:nth-child(even) {background: #f8fafc;}
+        .numero {text-align: right;white-space: nowrap;}
+        .codigo {font-weight: bold;color: #475569;}
+        .produto {font-weight: bold;color: #0f172a;}
+        .grupo {color: #64748b;}
+        .unidade {text-align: center;color: #64748b;}
+        .localizacao {font-size: 8px;color: #475569;line-height: 1.5;}
+        .custo {color: #475569;}
+        .valor {font-weight: bold;color: #0f172a;}
+        /* SUBTOTAL */
+        .subtotal {background: #e2e8f0 !important;font-weight: bold;}
+        .subtotal td {border-top: 1px solid #94a3b8 !important;border-bottom: 1px solid #cbd5e1 !important;padding: 8px 6px !important;color: #1e293b;}
+        .subtotal-label {text-transform: uppercase;letter-spacing: 0.3px;}
+        /* TOTAL */
+        .total-geral {background: #172554 !important;color: #ffffff !important;font-weight: bold;}
+        .total-geral td {background: #172554 !important;color: #ffffff !important;border: 1px solid #172554 !important;padding: 10px 6px !important;font-size: 10px;}
+        .total-geral .numero {color: #ffffff !important;}
+        /* VAZIO */
+        .sem-dados {padding: 30px;text-align: center;color: #64748b;border: 1px solid #e2e8f0;background: #f8fafc;font-size: 11px;}
+        /* RODAPÉ */
+        .rodape {margin-top: 15px;font-size: 8px;color: #94a3b8;border-top: 1px solid #e2e8f0;padding-top: 8px;}
+        .quebra {page-break-inside: avoid;}
+    </style>
+</head>
+<body>
+    <!-- CABEÇALHO -->
+    <div class="cabecalho">
+        <table class="cabecalho-topo">
+            <tr>
+                <td>
+                    <h1>RELATÓRIO DE INVENTÁRIO VALORIZADO</h1>
+                    <div class="tipo-relatorio">{% if tipo == "resumido" %}RELATÓRIO RESUMIDO{% else %}RELATÓRIO DETALHADO{% endif %}</div>
+                </td>
+                <td class="empresa-info">
+                    <strong style="font-size: 12px; color: #ffffff;">{% if filial_selecionada %}{{ filial_selecionada.fantasia }}{% else %}TODAS AS FILIAIS{% endif %}</strong>
+                    <br>
+                    <span>Allitec Sistemas</span>
+                </td>
+            </tr>
+        </table>
+        <div class="linha-cabecalho">
+            <table>
+                <tr>
+                    <td style="width: 70%;">
+                        <span style="color: #94a3b8;">Emitido por:</span>
+                        <strong>{{ request.user.first_name|default:request.user.username }}</strong>
+                    </td>
+                    <td style="text-align: right;">
+                        <span style="color: #94a3b8;">Data de emissão:</span>
+                        <strong>{% now "d/m/Y H:i" %}</strong>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+    <!-- FILTROS -->
+    <table class="filtros">
+        <tr>
+            <td>
+                <div class="filtro-label">Filial</div>
+                <div class="filtro-valor">{% if filial_selecionada %}{{ filial_selecionada.fantasia }}{% else %}Todas as filiais{% endif %}</div>
+            </td>
+            <td>
+                <div class="filtro-label">Estoque</div>
+                <div class="filtro-valor">{% if estoque_selecionado %}{{ estoque_selecionado.descricao }}{% else %}Todos os estoques{% endif %}</div>
+            </td>
+            <td>
+                <div class="filtro-label">Grupo de produtos</div>
+                <div class="filtro-valor">{% if grupo_selecionado %}{{ grupo_selecionado.nome_grupo }}{% else %}Todos os grupos{% endif %}</div>
+            </td>
+            <td>
+                <div class="filtro-label">Tipo de relatório</div>
+                <div class="filtro-valor">{% if tipo == "resumido" %}Resumido{% else %}Detalhado{% endif %}</div>
+            </td>
+        </tr>
+    </table>
+    <!-- RESUMO -->
+    <table class="resumo">
+        <tr>
+            <td>
+                <div class="resumo-label">Produtos no inventário</div>
+                <div class="resumo-valor">{{ quantidade_produtos }}</div>
+            </td>
+            <td>
+                <div class="resumo-label">Quantidade total em estoque</div>
+                <div class="resumo-valor">{{ total_quantidade|floatformat:3 }}</div>
+            </td>
+            <td>
+                <div class="resumo-label">Valor total do inventário</div>
+                <div class="resumo-valor">R$ {{ total_valor|moeda_br }}</div>
+            </td>
+        </tr>
+    </table>
+    <!-- TABELA -->
+    {% if itens %}
+        <table class="relatorio">
+            <thead>
+                <tr>
+                    <th style="width: 7%;">Código</th>
+                    <th style="width: 27%;">Produto</th>
+                    <th style="width: 13%;">Grupo</th>
+                    <th style="width: 7%; text-align: center;">Un.</th>
+                    {% if tipo == 'detalhado' %}<th style="width: 18%;">Filial / Estoque</th>{% endif %}
+                    <th style="width: 10%;" class="numero">Quantidade</th>
+                    <th style="width: 10%;" class="numero">Custo unit.</th>
+                    <th style="width: 12%;" class="numero">Valor total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% regroup itens by grupo as grupos_itens %}
+                {% for grupo_lista in grupos_itens %}
+                    {% for item in grupo_lista.list %}
+                        <tr>
+                            <td class="codigo">{{ item.codigo|default:"-" }}</td>
+                            <td class="produto">{{ item.descricao }}</td>
+                            <td class="grupo">{{ item.grupo }}</td>
+                            <td class="unidade">{{ item.unidade }}</td>
+                            {% if tipo == 'detalhado' %}
+                                <td class="localizacao">
+                                    {{ item.filial }}<br>
+                                    <strong>{{ item.estoque_codigo|default:"-" }}</strong> - {{ item.estoque }}
+                                </td>
+                            {% endif %}
+                            <td class="numero">{{ item.quantidade|floatformat:3 }}</td>
+                            <td class="numero custo">R$ {{ item.custo|moeda_br }}</td>
+                            <td class="numero valor">R$ {{ item.valor_total|moeda_br }}</td>
+                        </tr>
+                    {% endfor %}
+                    <!-- SUBTOTAL DO GRUPO -->
+                    <tr class="subtotal">
+                        <td colspan="{% if tipo == 'detalhado' %}5{% else %}4{% endif %}" class="subtotal-label">Subtotal - {{ grupo_lista.grouper }}</td>
+                        <td class="numero">
+                            {% for grupo_total in grupos_totais %}
+                                {% if grupo_total.grupo == grupo_lista.grouper %}{{ grupo_total.quantidade|floatformat:3 }}{% endif %}
+                            {% endfor %}
+                        </td>
+                        <td></td>
+                        <td class="numero">
+                            {% for grupo_total in grupos_totais %}
+                                {% if grupo_total.grupo == grupo_lista.grouper %}R$ {{ grupo_total.valor_total|moeda_br }}{% endif %}
+                            {% endfor %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                <!-- TOTAL GERAL -->
+                <tr class="total-geral">
+                    <td colspan="{% if tipo == 'detalhado' %}5{% else %}4{% endif %}">TOTAL GERAL DO INVENTÁRIO</td>
+                    <td class="numero">{{ total_quantidade|floatformat:3 }}</td>
+                    <td></td>
+                    <td class="numero">R$ {{ total_valor|moeda_br }}</td>
+                </tr>
+            </tbody>
+        </table>
+    {% else %}
+        <div class="sem-dados">Nenhum saldo de estoque encontrado para os filtros informados.</div>
+    {% endif %}
+    <div class="rodape">Documento gerado automaticamente pelo Allitec Sistemas. Os valores apresentados consideram os filtros aplicados na emissão deste relatório.</div>
+</body>
+</html>

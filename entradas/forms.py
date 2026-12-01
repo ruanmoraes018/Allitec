@@ -24,18 +24,18 @@ class EntradaForm(forms.ModelForm):
 
     class Meta:
         model = Entrada
-        exclude = ('vinc_emp', 'situacao', 'motivo', 'xml_nfe', 'dt_efet')
+        exclude = ('empresa', 'situacao', 'motivo', 'xml_nfe', 'dt_efet')
 
     def __init__(self, *args, **kwargs):
         # Captura e remove a empresa dos kwargs de forma segura
         self.empresa = kwargs.pop('empresa', None)
         self.user = kwargs.pop('user', None)
         super().__init__(*args, **kwargs)
-        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'vinc_emp', None):
-            self.empresa = self.instance.vinc_emp
+        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'empresa', None):
+            self.empresa = self.instance.empresa
         if self.empresa:
-            fornecedores = Fornecedor.objects.filter(vinc_emp=self.empresa)
-            filiais = Filial.objects.filter(vinc_emp=self.empresa)
+            fornecedores = Fornecedor.objects.filter(empresa=self.empresa)
+            filiais = Filial.objects.filter(empresa=self.empresa)
             self.fields['fornecedor'].choices = [('', 'Escolha uma opção')] + [(str(fn.codigo), fn.fantasia.upper()) for fn in fornecedores]
             self.fields['vinc_fil'].choices = [('', 'Escolha uma opção')] + [(str(f.codigo), f.fantasia.upper()) for f in filiais]
             if self.instance and self.instance.pk:
@@ -60,7 +60,7 @@ class EntradaForm(forms.ModelForm):
             # Se o usuário preencheu o campo, fazemos a conversão genérica
             if codigo:
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui o código string pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")

@@ -23,7 +23,7 @@ def lista_estados(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    estados = Estado.objects.filter(vinc_emp=empresa)
+    estados = Estado.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         estados = estados.filter(nome_estado__icontains=norm_s).order_by('nome_estado')
@@ -46,7 +46,7 @@ def lista_estados_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome_estado__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome_estado__icontains=termo_busca)
-        estados = Estado.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        estados = Estado.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': estado.codigo, 'text': f"{estado.nome_estado.upper()}"} for estado in estados]
         return JsonResponse({'results': results})
     except Exception as e:
@@ -71,7 +71,7 @@ def add_estado(request):
     try:
         with transaction.atomic():
             e = form.save(commit=False)
-            e.vinc_emp = empresa
+            e.empresa = empresa
             e.save()
             registrar_log(request, "CRIAR", "Estado", e.nome_estado, f"Adicionou o estado: {e.codigo} - {e.nome_estado}", e.id, gerar_alteracoes(obj_novo=e))
             messages.success(request, 'Estado adicionado com sucesso!')
@@ -93,8 +93,8 @@ def add_estado(request):
 @login_required
 def att_estado(request, codigo):
     error_messages = []
-    e = get_object_or_404(Estado, codigo=codigo, vinc_emp=request.user.empresa)
-    it_old = Estado.objects.get(codigo=e.codigo, vinc_emp=request.user.empresa)
+    e = get_object_or_404(Estado, codigo=codigo, empresa=request.user.empresa)
+    it_old = Estado.objects.get(codigo=e.codigo, empresa=request.user.empresa)
     if not request.user.has_perm('estados.change_estado'):
         messages.info(request, 'Você não tem permissão para editar estados.')
         return redirect('/estados/lista/')
@@ -140,7 +140,7 @@ def del_estado(request, codigo):
         return redirect('/estados/lista/')
     try:
         with transaction.atomic():
-            e = get_object_or_404(Estado, codigo=codigo, vinc_emp=request.user.empresa)
+            e = get_object_or_404(Estado, codigo=codigo, empresa=request.user.empresa)
             registrar_log(
                 request, "EXCLUIR", "Estado", e.nome_estado,
                 f"Excluiu o estado: {e.codigo} - {e.nome_estado}",

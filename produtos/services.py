@@ -31,11 +31,14 @@ def resolver_alerta(*, empresa, tipo, referencia):
     alerta.save(update_fields=['status'])
     return alerta
 
+
 def obter_saldo(estoque, produto, bloquear=False):
-    qs = SaldoEstoque.objects
+    if bloquear:
+        Estoque.objects.select_for_update().get(pk=estoque.pk)
+    qs = SaldoEstoque.objects.all()
     if bloquear:
         qs = qs.select_for_update()
-    saldo, _ = qs.get_or_create(estoque=estoque, produto=produto, defaults={'quantidade': Decimal('0.000'), 'estoque_minimo': Decimal('0.000'), 'estoque_maximo': Decimal('0.000'),})
+    saldo, criado = qs.get_or_create(estoque=estoque,produto=produto,defaults={'quantidade': Decimal('0.000'),'estoque_minimo': Decimal('0.000'),'estoque_maximo': Decimal('0.000'),})
     return saldo
 
 @transaction.atomic

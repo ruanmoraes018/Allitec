@@ -23,7 +23,7 @@ def lista_bancos(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    bancos = Banco.objects.filter(vinc_emp=empresa)
+    bancos = Banco.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         bancos = bancos.filter(banco_normalizado__icontains=norm_s).order_by('nome_banco')
@@ -46,7 +46,7 @@ def lista_bancos_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome_banco__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome_banco__icontains=termo_busca)
-        bancos = Banco.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        bancos = Banco.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': banco.codigo, 'text': f"{banco.codigo} - {banco.nome_banco.upper()}"} for banco in bancos]
         return JsonResponse({'results': results})
     except Exception as e:
@@ -71,7 +71,7 @@ def add_banco(request):
     try:
         with transaction.atomic():
             b = form.save(commit=False)
-            b.vinc_emp = empresa
+            b.empresa = empresa
             b.save()
             registrar_log(request, "CRIAR", "Banco", b.nome_banco,f"Adicionou o banco: {b.codigo} - {b.nome_banco}",b.id, gerar_alteracoes(obj_novo=b))
             messages.success(request, 'Banco adicionado com sucesso!')
@@ -93,8 +93,8 @@ def add_banco(request):
 @login_required
 def att_banco(request, codigo):
     error_messages = []
-    b = get_object_or_404(Banco, codigo=codigo, vinc_emp=request.user.empresa)
-    it_old = Banco.objects.get(codigo=b.codigo, vinc_emp=request.user.empresa)
+    b = get_object_or_404(Banco, codigo=codigo, empresa=request.user.empresa)
+    it_old = Banco.objects.get(codigo=b.codigo, empresa=request.user.empresa)
     if not request.user.has_perm('bancos.change_banco'):
         messages.info(request, 'Você não tem permissão para editar bancos.')
         return redirect('/bancos/lista/')
@@ -136,7 +136,7 @@ def del_banco(request, codigo):
         return redirect('/bancos/lista/')
     try:
         with transaction.atomic():
-            b = get_object_or_404(Banco, codigo=codigo, vinc_emp=request.user.empresa)
+            b = get_object_or_404(Banco, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Banco", b.nome_banco,f"Excluiu o banco: {b.codigo} - {b.nome_banco}",b.id, gerar_alteracoes(obj_antigo=b))
             b.delete()
             messages.success(request, 'Banco deletado com sucesso!')

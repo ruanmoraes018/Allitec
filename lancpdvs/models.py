@@ -2,7 +2,7 @@ from django.db import models
 from django.db import transaction
 class Caixa(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey('filiais.Filial', on_delete=models.CASCADE)
     usuario = models.ForeignKey('filiais.Usuario', on_delete=models.SET_NULL, null=True)
     terminal = models.ForeignKey('pdvs.PDV', on_delete=models.PROTECT)
@@ -19,9 +19,9 @@ class Caixa(models.Model):
         return mov.valor if mov else 0
 
     def save(self, *args, **kwargs):
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Caixa.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Caixa.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -30,7 +30,7 @@ class Caixa(models.Model):
     class Meta:
         verbose_name_plural = "Lançamento de Caixas"
         permissions = [("caixa_outro_user", "Pode realizar lançamentos em caixas de outros usuários"),]
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_caixa_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_caixa_empresa')]
 
     @property
     def formas_convertidas(self):

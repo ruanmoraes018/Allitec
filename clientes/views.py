@@ -31,7 +31,7 @@ def lista_clientes(request):
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
     # Lista de clientes filtrados
-    clientes = Cliente.objects.filter(vinc_emp=empresa)
+    clientes = Cliente.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         clientes = clientes.filter(fantasia__icontains=norm_s).order_by('fantasia')
@@ -62,7 +62,7 @@ def lista_clientes_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(fantasia__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(fantasia__icontains=termo_busca)
-        clientes = Cliente.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        clientes = Cliente.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{
             'id': cliente.codigo, 'text': f"{cliente.fantasia.upper()}", 'situacao': cliente.situacao, 'cpfCnpj': cliente.cpf_cnpj, 'email': cliente.email, 'tel': cliente.tel,
             'endereco': cliente.endereco, 'cep': cliente.cep, 'numero': cliente.numero, 'bairro': cliente.bairro.nome_bairro if cliente.bairro else '',
@@ -104,7 +104,7 @@ def add_cliente(request):
     try:
         with transaction.atomic():
             c = form.save(commit=False)
-            c.vinc_emp = empresa
+            c.empresa = empresa
             erro_limite = validar_limite_credito(c.limite_credito, c.vinc_fil, request.user)
             if erro_limite:
                 error_messages.append(f"<i class='fa-solid fa-xmark'></i> {erro_limite}")
@@ -132,7 +132,7 @@ def add_cliente(request):
 def att_cliente(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    cli = get_object_or_404(Cliente, codigo=codigo, vinc_emp=empresa)
+    cli = get_object_or_404(Cliente, codigo=codigo, empresa=empresa)
     it_old = copy.deepcopy(cli)  # snapshot antes de qualquer alteração
     if not request.user.has_perm('clientes.change_cliente'):
         messages.info(request, 'Você não tem permissão para editar clientes.')
@@ -180,7 +180,7 @@ def del_cliente(request, codigo):
         return redirect('/clientes/lista/')
     try:
         with transaction.atomic():
-            cli = get_object_or_404(Cliente, codigo=codigo, vinc_emp=request.user.empresa)
+            cli = get_object_or_404(Cliente, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Cliente", cli.fantasia, f"Excluiu o cadastro do cliente: {cli.codigo} - {cli.fantasia}", cli.id, gerar_alteracoes(obj_antigo=cli))
             cli.delete()
             messages.success(request, 'Cliente deletado com sucesso!')

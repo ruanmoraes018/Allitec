@@ -1,0 +1,472 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load l10n %}
+{% block title %}Conferência de Estoque{% endblock %}
+{% block content %}
+<div class="container-fluid bg-white">
+    <!-- BREADCRUMB -->
+    <nav style="--bs-breadcrumb-divider: '>';" aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{% url 'inicio' %}" id="item-naveg">Principal</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'lista-conferencias' %}" id="item-naveg">Conferências</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Conferência #{{ conferencia.codigo }}</li>
+        </ol>
+    </nav>
+    <div class="formularios">
+        <div class="card">
+            <!-- CABEÇALHO -->
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>CONFERÊNCIA DE ESTOQUE #{{ conferencia.codigo }}</span>
+                {% if conferencia.situacao == 'ABERTA' %}<span class="badge bg-info">ABERTA</span>
+                {% elif conferencia.situacao == 'EM_ANDAMENTO' %}<span class="badge bg-warning text-dark">EM ANDAMENTO</span>
+                {% elif conferencia.situacao == 'AGUARDANDO' %}<span class="badge bg-secondary">AGUARDANDO APROVAÇÃO</span>
+                {% elif conferencia.situacao == 'APROVADA' %}<span class="badge bg-success">APROVADA</span>
+                {% elif conferencia.situacao == 'FINALIZADA' %}<span class="badge bg-dark">FINALIZADA</span>
+                {% elif conferencia.situacao == 'CANCELADA' %}<span class="badge bg-danger">CANCELADA</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <div class="form-modern">
+                    <!-- DADOS DA CONFERÊNCIA -->
+                    <div class="form-section">
+                        <div class="form-section-title">
+                            <div class="form-section-icon"><i class="fa-solid fa-clipboard-check"></i></div>
+                            <div>
+                                <h6>Dados da Conferência</h6>
+                                <small>Informações gerais do inventário</small>
+                                <div class="d-flex flex-wrap gap-2 mb-3">
+                                    <button type="button" class="btn btn-sm btn-outline-success" id="btnBaixarMatriz"><i class="bi bi-file-earmark-excel"></i> Baixar matriz XLSX</button>
+                                    {% if conferencia.situacao == 'EM_ANDAMENTO' %}
+                                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalImportarMatriz">
+                                            <i class="bi bi-upload"></i> Importar XLSX
+                                        </button>
+                                    {% endif %}
+                                </div>
+                                <div class="modal fade" id="modalImportarMatriz" tabindex="-1" aria-labelledby="modalImportarMatrizLabel" aria-hidden="true">
+                                    <div class="modal-dialog modal-dialog-centered">
+                                        <div class="modal-content border-0 shadow">
+                                            <form method="POST" action="{% url 'importar_matriz_conferencia' conferencia.codigo %}" enctype="multipart/form-data">
+                                                {% csrf_token %}
+                                                <div class="modal-header bg-primary text-white">
+                                                    <h5 class="modal-title" id="modalImportarMatrizLabel">
+                                                        <i class="bi bi-file-earmark-excel me-2"></i> Importar contagem XLSX
+                                                    </h5>
+                                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                                </div>
+                                                <div class="modal-body">
+                                                    <div class="alert alert-info small">
+                                                        <strong>Importante:</strong>
+                                                        Utilize a matriz baixada nesta conferência. Os produtos serão identificados pelo código principal ou pelo código de barras cadastrado.
+                                                        Quantidades vazias serão ignoradas.
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label for="arquivoMatriz" class="form-label">Arquivo XLSX</label>
+                                                        <input type="file" class="form-control form-control-sm" id="arquivoMatriz" name="arquivo" accept=".xlsx" required>
+                                                    </div>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-upload me-1"></i> Importar contagem</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row g-1">
+                            <div class="col-md-2">
+                                <label class="form-label">Código</label>
+                                <input type="text" class="form-control form-control-sm" value="{{ conferencia.codigo }}" disabled>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label">Filial</label>
+                                <input type="text" class="form-control form-control-sm" value="{{ conferencia.estoque.filial.fantasia }}" disabled>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label">Estoque</label>
+                                <input type="text" class="form-control form-control-sm" value="{{ conferencia.estoque.descricao }}" disabled>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Tipo</label>
+                                <input type="text" class="form-control form-control-sm" value="{{ conferencia.get_tipo_display }}" disabled>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Responsável</label>
+                                <input type="text" class="form-control form-control-sm" value="{{ conferencia.responsavel.first_name }}" disabled>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Data de abertura</label>
+                                <input type="text" class="form-control form-control-sm" value="{{ conferencia.data_abertura|date:'d/m/Y H:i' }}" disabled>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Início da contagem</label>
+                                <input type="text" class="form-control form-control-sm" value="{{ conferencia.data_inicio_contagem|date:'d/m/Y H:i'|default:'-' }}" disabled>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- CONTAGEM -->
+                    <div class="form-section">
+                        <div class="form-section-title">
+                            <div class="form-section-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
+                            <div>
+                                <h6>Contagem dos Produtos</h6>
+                                <small>Consulte o saldo do sistema e informe a quantidade encontrada fisicamente</small>
+                            </div>
+                        </div>
+                        {% if conferencia.situacao == 'ABERTA' %}
+                            <div class="alert alert-info rounded-3 mb-2">
+                                <i class="fa-solid fa-circle-info me-2"></i>
+                                A conferência ainda não foi iniciada. Clique em <strong>Iniciar contagem</strong> para liberar o lançamento das quantidades.
+                            </div>
+                            <form method="POST" id="formIniciarContagem">
+                                {% csrf_token %}
+                                <input type="hidden" name="acao" value="iniciar_contagem">
+                                <button type="submit" class="btn btn-success botoes"><i class="fa-solid fa-play me-1"></i> Iniciar contagem</button>
+                            </form>
+                        {% elif conferencia.situacao == 'EM_ANDAMENTO' %}
+                            <form method="POST" id="formContagem">
+                                {% csrf_token %}
+                                <input type="hidden" name="acao" value="registrar_contagem">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                    <div>
+                                        <span class="fw-semibold">Produtos da conferência</span>
+                                        <div class="text-muted small">Total de itens: {{ conferencia.itens.count }}</div>
+                                    </div>
+                                    <div class="input-group input-group-sm" style="max-width: 280px;">
+                                        <span class="input-group-text"><i class="fa-solid fa-search"></i></span>
+                                        <input type="text" id="pesquisarProduto" class="form-control" placeholder="Pesquisar produto...">
+                                    </div>
+                                </div>
+                                <!-- PAINEL DE INDICADORES -->
+                                <div class="row g-2 mb-4">
+                                    <div class="col-6 col-lg-3">
+                                        <div class="card border-0 bg-light h-100">
+                                            <div class="card-body py-3">
+                                                <small class="text-muted">Produtos contados</small>
+                                                <h4 class="fw-bold mb-0" id="totalProdutosContados">0</h4>
+                                                <small class="text-muted" id="progressoContagem">de 0 produtos</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-lg-3">
+                                        <div class="card border-0 bg-light h-100">
+                                            <div class="card-body py-3">
+                                                <small class="text-muted">Quantidade física</small>
+                                                <h4 class="fw-bold mb-0" id="totalQuantidadeLida">0,000</h4>
+                                                <small class="text-muted">Unidades contadas</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-lg-3">
+                                        <div class="card border-0 bg-light h-100">
+                                            <div class="card-body py-3">
+                                                <small class="text-muted">Quantidade esperada</small>
+                                                <h4 class="fw-bold mb-0" id="totalQuantidadeEsperada">0,000</h4>
+                                                <small class="text-muted">Saldo do sistema</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-lg-3">
+                                        <div class="card border-0 bg-light h-100">
+                                            <div class="card-body py-3">
+                                                <small class="text-muted">Divergências</small>
+                                                <h4 class="fw-bold text-danger mb-0" id="totalDivergencias">0</h4>
+                                                <small class="text-muted">Produtos divergentes</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- PROGRESSO DA CONTAGEM -->
+                                <div class="card shadow-sm border-0 mb-3">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="fw-semibold"><i class="fa-solid fa-chart-line me-1"></i> Progresso da contagem</span>
+                                            <span class="fw-bold text-success" id="percentualContagem">0%</span>
+                                        </div>
+                                        <div class="progress" style="height: 10px;">
+                                            <div id="barraProgressoContagem" class="progress-bar bg-success" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                                        </div>
+                                        <div class="small text-muted mt-2" id="progressoContagemResumo">0 de 0 produtos</div>
+                                    </div>
+                                </div>
+                                <!-- LEITOR DE CÓDIGO DE BARRAS -->
+                                <div class="card border-primary mb-4">
+                                    <div class="card-body">
+                                        <label class="form-label fw-semibold"><i class="fa-solid fa-barcode me-1"></i> Leitura de código de barras</label>
+                                        <div class="input-group">
+                                            <button type="button" class="btn btn-outline-primary" id="btnAbrirCamera" title="Ler com a câmera do celular">
+                                                <i class="fa-solid fa-barcode"></i>
+                                            </button>
+                                            <input type="text" id="campoCodigoBarras" class="form-control form-control-lg" placeholder="Bipe ou digite o código do produto..." autocomplete="off">
+                                            <button type="button" class="btn btn-primary" id="btnLerCodigo"><i class="fa-solid fa-magnifying-glass me-1"></i> Ler</button>
+                                        </div>
+                                        <div id="resultadoLeitura" class="mt-2 small text-muted">Aguardando leitura...</div>
+                                        <div class="small text-muted mt-2">Utilize o leitor USB ou digite o código e pressione Enter.</div>
+                                    </div>
+                                </div>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover table-bordered align-middle" id="tabelaContagem">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th style="min-width: 220px;">Produto</th>
+                                                <th class="text-end" style="min-width: 130px;">Saldo sistema</th>
+                                                <th style="min-width: 160px;">Quantidade física</th>
+                                                <th class="text-end" style="min-width: 130px;">Diferença</th>
+                                                <th class="text-center" style="min-width: 120px;">Situação</th>
+                                                <th class="text-center">Ação</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for item in conferencia.itens.all %}
+                                                <tr class="linhaProduto" data-item="{{ item.pk }}" data-saldo="{{ item.saldo_sistema_contagem|default:'0'|unlocalize }}" data-status="{{ item.status_contagem }}">
+                                                    <td>
+                                                        <div class="fw-semibold">{{ item.produto }}</div>
+                                                        <small class="text-muted">Código: {{ item.produto.codigo }}</small>
+                                                        {% if item.status_contagem == 'NAO_LOCALIZADO' %}
+                                                            <div class="small text-warning mt-1">
+                                                                <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                                                                {{ item.get_motivo_nao_localizado_display }}
+                                                                {% if item.observacao_nao_localizado %}
+                                                                    <br>{{ item.observacao_nao_localizado }}
+                                                                {% endif %}
+                                                            </div>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td class="text-end">{{ item.saldo_sistema_contagem|floatformat:3 }}</td>
+                                                    <td>
+                                                        <input type="number" name="quantidade_{{ item.pk }}" class="form-control form-control-sm campoQuantidade campo-3-casas" min="0" step="0.001" value="{{ item.quantidade_contada|default:'0.000' }}" data-item="{{ item.pk }}" {% if item.status_contagem == 'CONTADO' or item.status_contagem == 'NAO_LOCALIZADO' %}readonly{% endif %}>
+                                                    </td>
+                                                    <td class="text-end celulaDiferenca">
+                                                        {% if item.status_contagem == 'CONTADO' or item.status_contagem == 'NAO_LOCALIZADO' %}
+                                                            {% if item.possui_divergencia %}
+                                                                <span class="fw-semibold text-danger">{{ item.diferenca|floatformat:3 }}</span>
+                                                            {% else %}
+                                                                <span class="fw-semibold text-success">{{ item.diferenca|floatformat:3 }}</span>
+                                                            {% endif %}
+                                                        {% else %}
+                                                            <span class="text-muted">-</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td class="text-center celulaSituacao">
+                                                        {% if item.status_contagem == 'CONTADO' %}
+                                                            <span class="badge bg-success">Contado</span>
+                                                        {% elif item.status_contagem == 'NAO_LOCALIZADO' %}
+                                                            <span class="badge bg-warning text-dark">Não localizado</span>
+                                                        {% else %}
+                                                            <span class="badge bg-secondary">Pendente</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td class="text-center celulaAcao">
+                                                        {% if item.status_contagem == 'NAO_CONTADO' %}
+                                                            <button type="button" class="btn btn-sm btn-outline-warning btnNaoLocalizado" data-item="{{ item.pk }}" data-produto="{{ item.produto|escape }}" title="Marcar produto como não localizado">
+                                                                <i class="fa-solid fa-location-crosshairs me-1"></i> Não localizado
+                                                            </button>
+                                                        {% elif item.status_contagem == 'NAO_LOCALIZADO' %}
+                                                            <span class="text-muted small"><i class="fa-solid fa-check me-1"></i> Registrado</span>
+                                                        {% else %}
+                                                            <span class="text-muted small">-</span>
+                                                        {% endif %}
+                                                    </td>
+                                                </tr>
+                                            {% empty %}
+                                                <tr>
+                                                    <td colspan="6" class="text-center text-muted py-4">Nenhum produto encontrado nesta conferência.</td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="alert alert-light border mt-3 mb-0"><i class="fa-solid fa-circle-info text-primary me-2"></i>
+                                    Informe a quantidade física encontrada para cada produto. Os saldos do sistema são apenas para consulta.
+                                </div>
+                                <div class="d-flex justify-content-end mt-3">
+                                    <button type="submit" class="btn btn-success botoes"><i class="fa-solid fa-save me-1"></i>Registrar contagens</button>
+                                </div>
+                            </form>
+                        {% endif %}
+                    </div>
+                    <!-- OBSERVAÇÕES -->
+                    <div class="form-section">
+                        <div class="form-section-title">
+                            <div class="form-section-icon"><i class="fa-solid fa-note-sticky"></i></div>
+                            <div>
+                                <h6>Observações</h6>
+                                <small>Informações adicionais sobre o inventário</small>
+                            </div>
+                        </div>
+                        <form method="POST" id="formObservacao">
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="atualizar_observacao">
+                            <div class="row g-1">
+                                <div class="col-md-12">
+                                    <label class="form-label">Observações</label>
+                                    <textarea name="observacao" class="form-control form-control-sm text-uppercase" rows="3" {% if conferencia.situacao != 'ABERTA' and conferencia.situacao != 'EM_ANDAMENTO' %}disabled{% endif %}>
+                                        {{ conferencia.observacao|default:'' }}
+                                    </textarea>
+                                </div>
+                            </div>
+                            {% if conferencia.situacao == 'ABERTA' or conferencia.situacao == 'EM_ANDAMENTO' %}
+                                <div class="d-flex justify-content-end mt-2">
+                                    <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-save me-1"></i>Salvar observações</button>
+                                </div>
+                            {% endif %}
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <!-- RODAPÉ -->
+            <div class="card-footer">
+                <div class="base_botao">
+                    {% if conferencia.situacao == 'EM_ANDAMENTO' %}
+                        <form method="POST" id="formFinalizarContagem">
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="finalizar_contagem">
+                            <button type="button" class="btn btn-primary botoes" data-bs-toggle="modal" data-bs-target="#modalFinalizarContagem">
+                                <i class="fa-solid fa-clipboard-check me-1"></i> Finalizar contagem
+                            </button>
+                        </form>
+                    {% endif %}
+                    <a href="{% url 'lista-conferencias' %}" class="btn btn-secondary botoes" style="margin-right: 10px;"> <i class="fa-solid fa-arrow-left me-1"></i>Voltar</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- MODAL DE CONFIRMAÇÃO - INICIAR CONTAGEM -->
+<div class="modal fade" id="modalIniciarContagem" tabindex="-1"
+     aria-labelledby="modalIniciarContagemLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="modalIniciarContagemLabel"><i class="fa-solid fa-clipboard-check me-2"></i>Iniciar contagem</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body text-center py-4">
+                <div class="mb-3"><i class="fa-solid fa-boxes-stacked text-success" style="font-size: 42px;"></i></div>
+                <h6 class="fw-bold mb-2">Deseja iniciar a contagem?</h6>
+                <p class="text-muted small mb-0">Ao confirmar, a conferência será colocada em andamento e você poderá registrar as quantidades físicas dos produtos.</p>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i class="fa-solid fa-xmark me-1"></i> Cancelar</button>
+                <button type="button" class="btn btn-success btn-sm" id="btnConfirmarInicio"><i class="fa-solid fa-play me-1"></i> Sim, iniciar contagem</button>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- MODAL FINALIZAR CONTAGEM -->
+<div class="modal fade" id="modalFinalizarContagem" tabindex="-1"
+     aria-labelledby="modalFinalizarContagemLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="modalFinalizarContagemLabel"><i class="fa-solid fa-clipboard-check me-2"></i> Finalizar contagem</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body text-center py-4">
+                <div class="mb-3"><i class="fa-solid fa-boxes-stacked text-primary" style="font-size: 42px;"></i></div>
+                <h6 class="fw-bold mb-2">Deseja finalizar a contagem?</h6>
+                <p class="text-muted small mb-0">Após a finalização, não será mais possível alterar as quantidades. A conferência será encaminhada para aprovação.</p>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal"><i class="fa-solid fa-xmark me-1"></i> Cancelar</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnConfirmarFinalizacao"><i class="fa-solid fa-check me-1"></i> Sim, finalizar</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="modalNaoLocalizado" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-warning-subtle">
+                <h5 class="modal-title"><i class="fa-solid fa-triangle-exclamation me-2"></i> Produto não localizado</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning py-2">
+                    <small>A quantidade física será registrada como <strong>0,000</strong>. Essa ação ficará registrada no histórico da conferência.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Produto</label>
+                    <div id="nomeProdutoNaoLocalizado" class="form-control bg-light"></div>
+                </div>
+                <div class="mb-3">
+                    <label for="motivoNaoLocalizado" class="form-label fw-semibold">Motivo <span class="text-danger">*</span></label>
+                    <select id="motivoNaoLocalizado" class="form-select" required>
+                        <option value="">Selecione o motivo</option>
+                        <option value="PROCURADO_NAO_ENCONTRADO">Procurado, mas não encontrado</option>
+                        <option value="OUTRO_LOCAL">Possivelmente armazenado em outro local</option>
+                        <option value="OUTRA_FILIAL">Possivelmente está em outra filial</option>
+                        <option value="ERRO_CADASTRO">Possível erro no cadastro</option>
+                        <option value="OUTRO_MOTIVO">Outro motivo</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label for="observacaoNaoLocalizado" class="form-label fw-semibold">Observação</label>
+                    <textarea id="observacaoNaoLocalizado" class="form-control" rows="3" maxlength="2000" placeholder="Descreva algum detalhe, se necessário..."></textarea>
+                </div>
+                <input type="hidden" id="itemNaoLocalizadoId">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-warning" id="btnConfirmarNaoLocalizado"><i class="fa-solid fa-check me-1"></i> Confirmar não localização</button>
+                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancelar</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="modalScanner" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-2">
+                <h6 class="modal-title mb-0"><i class="fa-solid fa-barcode me-2"></i> Leitura pela câmera</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body p-0 bg-black">
+                <div id="scannerArea" class="scanner-area">
+                    <video id="scannerVideo" playsinline muted autoplay></video>
+                    <div class="scanner-mascara"></div>
+                    <div id="scannerRetangulo" class="scanner-retangulo">
+                        <div class="scanner-laser"></div>
+                    </div>
+                </div>
+                <div id="scannerStatus" class="text-center text-white-50 small py-2 px-3">Aponte para o código de barras.</div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    const URL_LER_CODIGO = "{% url 'ler_codigo_conferencia' conferencia.codigo %}";
+    const URL_MARCAR_NAO_LOCALIZADO = "{% url 'marcar_item_nao_localizado' conferencia.codigo %}";
+    const URL_ATUALIZAR_QUANTIDADE = "{% url 'atualizar_quantidade_conferencia' conferencia.codigo %}";
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const btnBaixarMatriz = document.getElementById('btnBaixarMatriz');
+
+    if (btnBaixarMatriz) {
+
+        btnBaixarMatriz.addEventListener('click', function () {
+
+            const url = "{% url 'baixar_matriz_conferencia' conferencia.codigo %}";
+
+            // Inicia o download sem navegar a página
+            // e sem acionar o spinner global de navegação.
+            const iframe = document.createElement('iframe');
+
+            iframe.style.display = 'none';
+            iframe.src = url;
+
+            document.body.appendChild(iframe);
+
+            setTimeout(() => {
+                iframe.remove();
+            }, 60000);
+
+        });
+
+    }
+
+});
+</script>
+{% endblock %}

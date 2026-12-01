@@ -93,18 +93,18 @@ class FilialForm(forms.ModelForm):
         # Captura e remove a empresa dos kwargs de forma segura
         self.empresa = kwargs.pop('empresa', None)
         super().__init__(*args, **kwargs)
-        if not self.empresa and self.instance and self.instance.pk and self.instance.vinc_emp:
-            self.empresa = self.instance.vinc_emp
+        if not self.empresa and self.instance and self.instance.pk and self.instance.empresa:
+            self.empresa = self.instance.empresa
         if self.empresa:
-            bairros = Bairro.objects.filter(vinc_emp=self.empresa)
-            cidades = Cidade.objects.filter(vinc_emp=self.empresa)
-            estados = Estado.objects.filter(vinc_emp=self.empresa)
-            clientes = Cliente.objects.filter(vinc_emp=self.empresa)
-            tecnicos = Tecnico.objects.filter(vinc_emp=self.empresa)
-            tabelas = TabelaPreco.objects.filter(vinc_emp=self.empresa)
-            vendedores = Vendedor.objects.filter(vinc_emp=self.empresa)
-            formas = FormaPgto.objects.filter(vinc_emp=self.empresa)
-            tipos_cobranca = TipoCobranca.objects.filter(vinc_emp=self.empresa)
+            bairros = Bairro.objects.filter(empresa=self.empresa)
+            cidades = Cidade.objects.filter(empresa=self.empresa)
+            estados = Estado.objects.filter(empresa=self.empresa)
+            clientes = Cliente.objects.filter(empresa=self.empresa)
+            tecnicos = Tecnico.objects.filter(empresa=self.empresa)
+            tabelas = TabelaPreco.objects.filter(empresa=self.empresa)
+            vendedores = Vendedor.objects.filter(empresa=self.empresa)
+            formas = FormaPgto.objects.filter(empresa=self.empresa)
+            tipos_cobranca = TipoCobranca.objects.filter(empresa=self.empresa)
             self.fields['bairro_fil'].choices = [('', 'Escolha uma opção')] + [(str(b.codigo), b.nome_bairro.upper()) for b in bairros]
             self.fields['cidade_fil'].choices = [('', 'Escolha uma opção')] + [(str(c.codigo), c.nome_cidade.upper()) for c in cidades]
             self.fields['uf'].choices = [('', 'Escolha uma opção')] + [(str(e.codigo), e.nome_estado.upper()) for e in estados]
@@ -161,7 +161,7 @@ class FilialForm(forms.ModelForm):
             # Se o usuário preencheu o campo (não é None e nem string vazia)
             if codigo and codigo != '':
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")
@@ -196,7 +196,7 @@ class FilialFinanceiroForm(forms.ModelForm):
         if not self.empresa and self.instance and self.instance.pk and self.instance.empresa:
             self.empresa = self.instance.empresa
         if self.empresa:
-            bancos = Banco.objects.filter(vinc_emp=self.empresa)
+            bancos = Banco.objects.filter(empresa=self.empresa)
             self.fields['banco_fil'].choices = [('', 'Escolha uma opção')] + [(str(b.codigo), b.nome_banco.upper()) for b in bancos]
             if self.instance and self.instance.pk:
                 if self.instance.banco_fil: self.initial['banco_fil'] = str(self.instance.banco_fil.codigo)
@@ -213,7 +213,7 @@ class FilialFinanceiroForm(forms.ModelForm):
             # Se o usuário preencheu o campo (não é None e nem string vazia)
             if codigo and codigo != '':
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")
@@ -282,10 +282,10 @@ class FilialOrcamentoForm(forms.ModelForm):
         # Captura e remove a empresa dos kwargs de forma segura
         self.empresa = kwargs.pop('empresa', None)
         super().__init__(*args, **kwargs)
-        if not self.empresa and self.instance and self.instance.pk and self.instance.vinc_emp:
-            self.empresa = self.instance.vinc_emp
+        if not self.empresa and self.instance and self.instance.pk and self.instance.empresa:
+            self.empresa = self.instance.empresa
         if self.empresa:
-            fornecedores = Fornecedor.objects.filter(vinc_emp=self.empresa)
+            fornecedores = Fornecedor.objects.filter(empresa=self.empresa)
             self.fields['forn_p'].choices = [('', 'Escolha uma opção')] + [(str(f.codigo), f.fantasia.upper()) for f in fornecedores]
             if self.instance and self.instance.pk:
                 if self.instance.forn_p: self.initial['forn_p'] = str(self.instance.forn_p.codigo)
@@ -312,7 +312,7 @@ class FilialOrcamentoForm(forms.ModelForm):
             # Se o usuário preencheu o campo (não é None e nem string vazia)
             if codigo and codigo != '':
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")

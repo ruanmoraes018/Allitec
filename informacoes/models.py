@@ -9,9 +9,9 @@ class Informacoes(models.Model):
 
     def save(self, *args, **kwargs):
         self.descricao = self.descricao.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Informacoes.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Informacoes.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return

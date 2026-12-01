@@ -1,0 +1,237 @@
+{% load static l10n %}
+{% load static %}
+{% load custom_filters %}
+<!DOCTYPE html>
+<html lang="pt-br">
+    <head>
+        <meta charset="UTF-8">
+        <title>Relatório de Conferência {{ conferencia.codigo }}</title>
+        <style>
+            @page {
+                size: A4 landscape;margin: 15mm 12mm 18mm 12mm;
+                @bottom-left {content: "Allitec • Relatório de Conferência";font-size: 8px;color: #64748b;}
+                @bottom-right {content: "Página " counter(page) " de " counter(pages);font-size: 8px;color: #64748b;}
+            }
+            * {box-sizing: border-box;}
+            body {font-family: Arial, Helvetica, sans-serif;font-size: 9px;color: #1e293b;line-height: 1.45;}
+            .header {border-bottom: 2px solid #1e3a5f;padding-bottom: 12px;margin-bottom: 18px;}
+            .header-table,.info-table,.summary-table,.financial-table,.items-table {width: 100%;border-collapse: collapse;}
+            .header-title {font-size: 20px;font-weight: bold;color: #1e3a5f;margin: 0;}
+            .header-subtitle {color: #64748b;font-size: 10px;margin-top: 3px;}
+            .report-code {text-align: right;font-size: 11px;font-weight: bold;color: #1e3a5f;}
+            .section-title {font-size: 11px;font-weight: bold;color: #1e3a5f;border-bottom: 1px solid #cbd5e1;padding-bottom: 5px;margin: 16px 0 8px;text-transform: uppercase;}
+            .info-table td {width: 25%;padding: 7px 8px;border: 1px solid #e2e8f0;vertical-align: top;}
+            .field-label {display: block;color: #64748b;font-size: 8px;text-transform: uppercase;margin-bottom: 3px;}
+            .field-value {font-weight: bold;color: #0f172a;font-size: 9px;}
+            .summary-table td,.financial-table td {width: 25%;padding: 9px;border: 1px solid #e2e8f0;vertical-align: top;}
+            .metric-label {display: block;color: #64748b;font-size: 8px;margin-bottom: 4px;}
+            .metric-value {font-size: 15px;font-weight: bold;color: #1e293b;}
+            .positive {color: #15803d;}
+            .negative {color: #b91c1c;}
+            .warning {color: #b45309;}
+            .items-table {margin-top: 8px;font-size: 8px;}
+            .items-table thead {display: table-header-group;}
+            .items-table th {background: #1e3a5f;color: #fff;padding: 8px 5px;text-align: left;font-size: 7.5px;text-transform: uppercase;}
+            .items-table td {padding: 6px 5px;border-bottom: 1px solid #e2e8f0;vertical-align: top;}
+            .items-table tbody tr:nth-child(even) {background: #f8fafc;}
+            .text-right {text-align: right;}
+            .text-center {text-align: center;}
+            .status {font-weight: bold;white-space: nowrap;}
+            .status-pendente {color: #b45309;}
+            .status-divergente {color: #b91c1c;}
+            .status-ok {color: #15803d;}
+            .observation {margin-top: 12px;padding: 9px;border: 1px solid #e2e8f0;background: #f8fafc;}
+            .observation-title {font-weight: bold;color: #475569;margin-bottom: 4px;}
+            .footer-info {margin-top: 16px;padding-top: 8px;border-top: 1px solid #cbd5e1;color: #64748b;font-size: 8px;}
+            .no-break {page-break-inside: avoid;}
+            .muted {color: #64748b;}
+        </style>
+    </head>
+    <body>
+        <!-- CABEÇALHO -->
+        <div class="header">
+            <table class="header-table">
+                <tr>
+                    <td>
+                        <div class="header-title">RELATÓRIO DE CONFERÊNCIA</div>
+                        <div class="header-subtitle">
+                            {{ empresa }}<br>
+                            Controle e auditoria de estoque
+                        </div>
+                    </td>
+                    <td class="report-code">
+                        CONFERÊNCIA Nº {{ conferencia.codigo }}<br>
+                        <span class="muted">Emitido em {{ emitido_em|date:"d/m/Y H:i" }}</span>
+                    </td>
+                </tr>
+            </table>
+        </div>
+        <!-- DADOS GERAIS -->
+        <div class="section-title">Identificação da conferência</div>
+        <table class="info-table">
+            <tr>
+                <td>
+                    <span class="field-label">Filial</span>
+                    <span class="field-value">{{ conferencia.filial|default:"-" }}</span>
+                </td>
+                <td>
+                    <span class="field-label">Estoque</span>
+                    <span class="field-value">{{ conferencia.estoque|default:"-" }}</span>
+                </td>
+                <td>
+                    <span class="field-label">Tipo de conferência</span>
+                    <span class="field-value">{{ conferencia.tipo|default:"-" }}</span>
+                </td>
+                <td>
+                    <span class="field-label">Situação</span>
+                    <span class="field-value">{{ conferencia.situacao|default:"-" }}</span>
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <span class="field-label">Responsável</span>
+                    <span class="field-value">{{ conferencia.responsavel|default:"-" }}</span>
+                </td>
+                <td>
+                    <span class="field-label">Data de abertura</span>
+                    <span class="field-value">{{ conferencia.data_abertura|default:"-" }}</span>
+                </td>
+                <td>
+                    <span class="field-label">Início da contagem</span>
+                    <span class="field-value">{{ conferencia.data_inicio_contagem|default:"-" }}</span>
+                </td>
+                <td>
+                    <span class="field-label">Finalização</span>
+                    <span class="field-value">{{ conferencia.data_finalizacao|default:"-" }}</span>
+                </td>
+            </tr>
+        </table>
+        <!-- RESUMO -->
+        <div class="section-title">Resumo da contagem</div>
+        <table class="summary-table">
+            <tr>
+                <td>
+                    <span class="metric-label">Total de produtos</span>
+                    <span class="metric-value">{{ conferencia.total_itens }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Produtos contados</span>
+                    <span class="metric-value positive">{{ conferencia.total_contados }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Produtos pendentes</span>
+                    <span class="metric-value warning">{{ conferencia.total_nao_contados }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Produtos divergentes</span>
+                    <span class="metric-value negative">{{ conferencia.total_divergencias }}</span>
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <span class="metric-label">Não localizados</span>
+                    <span class="metric-value warning">{{ conferencia.total_nao_localizados }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Sem divergência</span>
+                    <span class="metric-value">{{ conferencia.total_sem_divergencia }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Ajustes positivos</span>
+                    <span class="metric-value positive">{{ conferencia.ajustes_positivos|floatformat:3|localize }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Ajustes negativos</span>
+                    <span class="metric-value negative">{{ conferencia.ajustes_negativos|floatformat:3|localize }}</span>
+                </td>
+            </tr>
+        </table>
+        <div class="section-title">Resumo financeiro</div>
+        <table class="financial-table">
+            <tr>
+                <td>
+                    <span class="metric-label">Custo do estoque contado</span>
+                    <span class="metric-value">R$ {{ conferencia.total_custo_conferido|moeda_br }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Diferenças positivas</span>
+                    <span class="metric-value positive">R$ {{ conferencia.custo_diferencas_positivas|moeda_br }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Diferenças negativas</span>
+                    <span class="metric-value negative">R$ {{ conferencia.custo_diferencas_negativas|moeda_br }}</span>
+                </td>
+                <td>
+                    <span class="metric-label">Impacto financeiro líquido</span>
+                    <span class="metric-value {% if conferencia.total_custo_dif < 0 %}negative{% elif conferencia.total_custo_dif > 0 %}positive{% endif %}">
+                        R$ {{ conferencia.total_custo_dif|moeda_br }}
+                    </span>
+                </td>
+            </tr>
+        </table>
+        <!-- PRODUTOS -->
+        <div class="section-title">Detalhamento dos produtos</div>
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th style="width: 6%;">Código</th>
+                    <th style="width: 21%;">Produto</th>
+                    <th class="text-right" style="width: 8%;">Saldo sistema</th>
+                    <th class="text-right" style="width: 8%;">Contagem</th>
+                    <th class="text-right" style="width: 8%;">Diferença</th>
+                    <th class="text-right" style="width: 10%;">Custo unitário</th>
+                    <th class="text-right" style="width: 11%;">Custo diferença</th>
+                    <th style="width: 12%;">Situação</th>
+                    <th style="width: 16%;">Observação / motivo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in itens %}
+                    <tr>
+                        <td>{{ item.codigo_produto }}</td>
+                        <td>{{ item.produto }}</td>
+                        <td class="text-right">{{ item.saldo_sistema|floatformat:3|localize }}</td>
+                        <td class="text-right">{{ item.quantidade_contada|floatformat:3|localize }}</td>
+                        <td class="text-right"><strong>{{ item.diferenca|floatformat:3|localize }}</strong></td>
+                        <td class="text-right">R$ {{ item.custo_unitario|moeda_br }}</td>
+                        <td class="text-right">R$ {{ item.custo_diferenca|moeda_br }}</td>
+                        <td>
+                            {% if item.status == 'NAO_CONTADO' %}
+                                <span class="status status-pendente">{{ item.status_display }}</span>
+                            {% elif item.diferenca != 0 %}
+                                <span class="status status-divergente">{{ item.status_display }}</span>
+                            {% else %}
+                                <span class="status status-ok">{{ item.status_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.motivo_nao_localizado %}
+                                {{ item.motivo_nao_localizado }}
+                            {% endif %}
+                            {% if item.observacao_nao_localizado %}
+                                {{ item.observacao_nao_localizado }}
+                            {% endif %}
+                            {% if not item.motivo_nao_localizado and not item.observacao_nao_localizado %}
+                                -
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="9" class="text-center">Nenhum produto encontrado nesta conferência.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if conferencia.observacao %}
+            <div class="observation">
+                <div class="observation-title">Observações gerais</div>
+                {{ conferencia.observacao|linebreaksbr }}
+            </div>
+        {% endif %}
+        <div class="footer-info">
+            Documento gerado eletronicamente pelo sistema Allitec.
+            Os valores apresentados correspondem aos dados registrados na conferência no momento da emissão.
+        </div>
+    </body>
+</html>

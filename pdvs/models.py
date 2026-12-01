@@ -3,7 +3,7 @@ from django.db import transaction
 
 class PDV(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey('filiais.Filial', on_delete=models.CASCADE)
     nome = models.CharField(max_length=50)  # Ex: PDV 1, PDV 2
     situacao = models.CharField(choices=[('Ativo', 'Ativo'), ('Inativo', 'Inativo')], default='Ativo', max_length=10)
@@ -11,9 +11,9 @@ class PDV(models.Model):
         return self.nome
     def save(self, *args, **kwargs):
         self.nome = self.nome.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (PDV.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (PDV.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -21,4 +21,4 @@ class PDV(models.Model):
 
     class Meta:
         verbose_name_plural = "Pontos de Venda"
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_pdv_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_pdv_empresa')]

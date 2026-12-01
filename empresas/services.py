@@ -60,54 +60,54 @@ class EmpresaService:
         nova_empresa.save()
         filial_criada = None
         if nova_empresa.gerar_filial:
-            bairro, _ = Bairro.objects.get_or_create(nome_bairro=nova_empresa.bairro_emp, vinc_emp=nova_empresa)
-            cidade, _ = Cidade.objects.get_or_create(nome_cidade=nova_empresa.cidade_emp, vinc_emp=nova_empresa)
-            estado, _ = Estado.objects.get_or_create(nome_estado=nova_empresa.uf_emp, vinc_emp=nova_empresa)
+            bairro, _ = Bairro.objects.get_or_create(nome_bairro=nova_empresa.bairro_emp, empresa=nova_empresa)
+            cidade, _ = Cidade.objects.get_or_create(nome_cidade=nova_empresa.cidade_emp, empresa=nova_empresa)
+            estado, _ = Estado.objects.get_or_create(nome_estado=nova_empresa.uf_emp, empresa=nova_empresa)
             # Geração de Filial
-            filial_criada, _ = Filial.objects.get_or_create(cnpj=nova_empresa.cnpj, vinc_emp=nova_empresa,
+            filial_criada, _ = Filial.objects.get_or_create(cnpj=nova_empresa.cnpj, empresa=nova_empresa,
                 defaults={'situacao': 'Ativa', 'ie': nova_empresa.ie, 'razao_social': nova_empresa.razao_social, 'fantasia': nova_empresa.fantasia, 'endereco': nova_empresa.endereco,
                     'cep':nova_empresa.cep,'numero':nova_empresa.numero,'bairro_fil':bairro,'complem':nova_empresa.complem,'cidade_fil':cidade,'uf':estado,'tel': nova_empresa.tel,
                     'fantasia_normalizado': nova_empresa.fantasia_normalizado, 'principal': True, 'logo': nova_empresa.logo,
                 }
             )
             # Geração de Cliente Padrão
-            Cliente.objects.get_or_create(cpf_cnpj='080.681.140-41', vinc_emp=nova_empresa, vinc_fil=filial_criada, avulso='Sim',
+            Cliente.objects.get_or_create(cpf_cnpj='080.681.140-41', empresa=nova_empresa, vinc_fil=filial_criada, avulso='Sim',
                 defaults={'situacao':'Ativo','pessoa':'Física','ie':'0','razao_social':'CONSUMIDOR','fantasia':'CONSUMIDOR','endereco':nova_empresa.endereco,'cep':nova_empresa.cep,
                     'numero': nova_empresa.numero,'bairro': bairro,'complem': nova_empresa.complem,'cidade': cidade,'uf': estado,'tel': nova_empresa.tel,'email': nova_empresa.email,
                 }
             )
             # Geração de Vendedor Padrão
-            Vendedor.objects.get_or_create(cpf_cnpj='080.681.140-41', vinc_emp=nova_empresa,
+            Vendedor.objects.get_or_create(cpf_cnpj='080.681.140-41', empresa=nova_empresa,
                 defaults={'situacao':'Ativo','pessoa':'Física','ie':'0','razao_social':'DIVERSOS','fantasia':'DIVERSOS','endereco':nova_empresa.endereco,'cep':nova_empresa.cep,
                     'numero':nova_empresa.numero,'bairro':bairro,'complem':nova_empresa.complem,'cidade':cidade,'uf':estado,'tel':nova_empresa.tel,'email':nova_empresa.email,
                 }
             )
             # Geração de Técnico Padrão
-            Tecnico.objects.get_or_create(nome='DIVERSOS', vinc_emp=nova_empresa,
+            Tecnico.objects.get_or_create(nome='DIVERSOS', empresa=nova_empresa,
                 defaults={'situacao':'Ativo','endereco':nova_empresa.endereco,'cep':nova_empresa.cep,'numero':nova_empresa.numero,'bairro':bairro,'cidade':cidade,'uf':estado,
                     'tel':nova_empresa.tel,'email':nova_empresa.email,
                 }
             )
             # Geração de Unidades
             for u in unidades:
-                Unidade.objects.get_or_create(nome_unidade=u, vinc_emp=nova_empresa)
+                Unidade.objects.get_or_create(nome_unidade=u, empresa=nova_empresa)
             # Geração de Formas de Pagamento
             for f in formas:
                 if f == 'DINHEIRO':
-                    FormaPgto.objects.get_or_create(descricao=f, vinc_emp=nova_empresa,
+                    FormaPgto.objects.get_or_create(descricao=f, empresa=nova_empresa,
                         defaults={'situacao': 'Ativo', 'troco': 'Sim', 'forma_padrao': 'Sim', 'tipo': 'A vista', 'gateway': 'nenhum', 'credenciais': {},}
                     )
                 elif f == 'CREDIÁRIO':
-                    FormaPgto.objects.get_or_create(descricao=f, vinc_emp=nova_empresa,
+                    FormaPgto.objects.get_or_create(descricao=f, empresa=nova_empresa,
                         defaults={'situacao': 'Ativo', 'troco': 'Não', 'forma_padrao': 'Não', 'tipo': 'A prazo', 'gateway': 'nenhum', 'credenciais': {},}
                     )
                 else:
-                    FormaPgto.objects.get_or_create(descricao=f, vinc_emp=nova_empresa,
+                    FormaPgto.objects.get_or_create(descricao=f, empresa=nova_empresa,
                         defaults={'situacao': 'Ativo', 'troco': 'Não', 'forma_padrao': 'Não', 'tipo': 'A vista', 'gateway': 'nenhum', 'credenciais': {},}
                     )
             # Geração de Tabela de Preço
             for t in tabelas:
-                TabelaPreco.objects.get_or_create(descricao=t, vinc_emp=nova_empresa, defaults={'margem': 50, 'tipo': 'A vista' if t == 'AVISTA' else 'A prazo',})
+                TabelaPreco.objects.get_or_create(descricao=t, empresa=nova_empresa, defaults={'margem': 50, 'tipo': 'A vista' if t == 'AVISTA' else 'A prazo',})
             # Usuário Padrão
             if not Usuario.objects.filter(username="allitec", empresa=nova_empresa).exists():
                 usuario = Usuario.objects.create(username="allitec", empresa=nova_empresa, filial_user=filial_criada, password=make_password("@admin@"), first_name="ALLITEC", is_master=True,

@@ -53,7 +53,7 @@ def lista_pedidos(request):
     inicio_dia = datetime.combine(hoje, time.min)
     fim_dia = datetime.combine(hoje, time.max)
     empresa = request.user.empresa
-    pedidos = (Pedido.objects.filter(vinc_emp=empresa).prefetch_related("itens__produto"))
+    pedidos = (Pedido.objects.filter(empresa=empresa).prefetch_related("itens__produto"))
     # Aplica a regra de acesso às filiais
     pedidos, aguardando_filial = aplicar_filtro_filial(request, pedidos)
     if s:
@@ -101,14 +101,14 @@ def lista_pedidos(request):
     tot_canc_pg = sum((p.total or Decimal('0.00')) for p in pedidos.object_list if p.situacao == 'Cancelado')
     return render(request,'pedidos/lista.html', {
             'pedidos': pedidos, 's': s, 'fil': fil, 'cli': cli, 'sit': f_s, 'vend': vend,
-            'filiais': Filial.objects.filter(vinc_emp=empresa), 'clientes': Cliente.objects.filter(vinc_emp=empresa),'vendedores': Vendedor.objects.filter(vinc_emp=empresa),
+            'filiais': Filial.objects.filter(empresa=empresa), 'clientes': Cliente.objects.filter(empresa=empresa),'vendedores': Vendedor.objects.filter(empresa=empresa),
             'tot_ab': tot_ab_pg, 'tot_fat': tot_fat_pg, 'tot_canc': tot_canc_pg, 'ped_ab': ped_ab_pg, 'ped_fat': ped_fat_pg, 'ped_canc': ped_canc_pg,
             'dt_ini': dt_ini, 'dt_fim': dt_fim, 'p_dt': por_dt, 'tp_dt': tp_dt, 'reg': reg,
         }
     )
 
 def pedidos_por_produto(request, produto_id):
-    pedidos = PedidoProduto.objects.filter(produto__codigo=produto_id, vinc_emp=request.user.empresa).select_related('pedido', 'pedido__cliente')
+    pedidos = PedidoProduto.objects.filter(produto__codigo=produto_id, empresa=request.user.empresa).select_related('pedido', 'pedido__cliente')
     data = []
     for ep in pedidos:
         pedido = ep.pedido
@@ -121,7 +121,7 @@ def pedidos_por_produto(request, produto_id):
 @login_required
 def detalhes_pedido_ajax(request, codigo):
     try:
-        pedido = get_object_or_404(Pedido.objects.select_related('cli', 'vinc_fil', 'vendedor').prefetch_related('itens__produto__unidProd', 'formas_pgto__forma_pgto', 'pagamentos__forma_pgto'), codigo=codigo, vinc_emp=request.user.empresa)
+        pedido = get_object_or_404(Pedido.objects.select_related('cli', 'vinc_fil', 'vendedor').prefetch_related('itens__produto__unidProd', 'formas_pgto__forma_pgto', 'pagamentos__forma_pgto'), codigo=codigo, empresa=request.user.empresa)
         itens = []
         contador = 1
         for item in pedido.itens.all():
@@ -150,10 +150,10 @@ def detalhes_pedido_ajax(request, codigo):
 def buscar_produto(codigo, empresa):
     codigo = str(codigo).strip()
     # 1. Prioridade: código secundário
-    cod_sec = CodigoProduto.objects.filter(codigo=codigo, vinc_emp=empresa).select_related('produto').first()
+    cod_sec = CodigoProduto.objects.filter(codigo=codigo, empresa=empresa).select_related('produto').first()
     if cod_sec: return cod_sec.produto
     # 2. Fallback: ID do produto
-    try: return Produto.objects.get(codigo=int(codigo), vinc_emp=empresa)
+    try: return Produto.objects.get(codigo=int(codigo), empresa=empresa)
     except (ValueError, Produto.DoesNotExist): raise Produto.DoesNotExist("Produto não encontrado")
 
 @login_required
@@ -177,7 +177,7 @@ def add_pedido(request):
         with transaction.atomic():
             # Cria o objeto pedido sem salvar ainda no banco
             pedido = form.save(commit=False)
-            pedido.vinc_emp = empresa
+            pedido.empresa = empresa
             pedido.usuario = request.user
             dt_emissao = request.POST.get('dt_emi')
             # converte a string em um objeto date
@@ -249,8 +249,8 @@ def add_pedido(request):
 def att_pedido(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    pedido = get_object_or_404(Pedido, codigo=codigo, vinc_emp=empresa)
-    it_old = Pedido.objects.get(codigo=pedido.codigo, vinc_emp=empresa)
+    pedido = get_object_or_404(Pedido, codigo=codigo, empresa=empresa)
+    it_old = Pedido.objects.get(codigo=pedido.codigo, empresa=empresa)
     if not request.user.has_perm('pedidos.change_pedido'):
         messages.info(request, 'Você não tem permissão para editar pedidos.')
         return redirect('/pedidos/lista/')
@@ -350,7 +350,7 @@ def clonar_pedido(request, codigo):
     if not empresa:
         messages.error(request, 'Erro crítico: Seu usuário não está vinculado a nenhuma empresa cadastrada.')
         return redirect('/pedidos/lista/')
-    pedido_origem = get_object_or_404(Pedido, codigo=codigo, vinc_emp=empresa)
+    pedido_origem = get_object_or_404(Pedido, codigo=codigo, empresa=empresa)
     if request.method != 'POST':
         form = PedidoForm(instance=pedido_origem, empresa=empresa, user=request.user)
         return render(request, "pedidos/clonar.html", {"form": form, 'error_messages': error_messages, "produtos": pedido_origem.itens.all()})
@@ -363,7 +363,7 @@ def clonar_pedido(request, codigo):
     try:
         with transaction.atomic():
             pedido = form.save(commit=False)
-            pedido.vinc_emp = empresa
+            pedido.empresa = empresa
             pedido.usuario = request.user
             pedido.situacao = "Aberto"
             pedido.status_pagamento = "pendente"
@@ -423,7 +423,7 @@ def clonar_pedido(request, codigo):
 
 @login_required
 def del_pedido(request, codigo):
-    pedido = get_object_or_404(Pedido, codigo=codigo, vinc_emp=request.user.empresa)
+    pedido = get_object_or_404(Pedido, codigo=codigo, empresa=request.user.empresa)
     if not request.user.has_perm('pedidos.delete_pedido'):
         messages.info(request, 'Você não tem permissão para deletar pedidos.')
         return redirect('/pedidos/lista/')
@@ -453,7 +453,7 @@ def del_pedido(request, codigo):
 def faturar_pedido(request, codigo):
     erros = []
     empresa = request.user.empresa
-    pedido = get_object_or_404(Pedido.objects.select_related('cli', 'vinc_fil', 'vinc_emp').prefetch_related('itens__produto'), codigo=codigo, vinc_emp=empresa)
+    pedido = get_object_or_404(Pedido.objects.select_related('cli', 'vinc_fil', 'empresa').prefetch_related('itens__produto'), codigo=codigo, empresa=empresa)
     if not request.user.has_perm('pedidos.faturar_pedido'):
         messages.error(request, 'Você não tem permissão para faturar pedidos.')
         return redirect('/pedidos/lista/')
@@ -483,7 +483,7 @@ def faturar_pedido(request, codigo):
                     return JsonResponse({"ok": False, "msg": erros})
                 if valor <= 0:
                     continue
-                forma = FormaPgto.objects.filter(codigo=forma_id,vinc_emp=empresa).first()
+                forma = FormaPgto.objects.filter(codigo=forma_id,empresa=empresa).first()
                 if not forma:
                     erros.append("Forma não encontrada.")
                     return JsonResponse({"ok": False, "msg": erros})
@@ -549,7 +549,7 @@ def faturar_pedido(request, codigo):
 @require_POST
 @login_required
 def cancelar_pedido(request, codigo):
-    pedido = get_object_or_404(Pedido.objects.select_related('vinc_emp', 'vinc_fil', 'cli').prefetch_related('itens__produto'), codigo=codigo, vinc_emp=request.user.empresa)
+    pedido = get_object_or_404(Pedido.objects.select_related('empresa', 'vinc_fil', 'cli').prefetch_related('itens__produto'), codigo=codigo, empresa=request.user.empresa)
     if not request.user.has_perm('pedidos.cancelar_pedido'):
         messages.info(request, 'Você não tem permissão para cancelar pedidos.')
         return redirect('/pedidos/lista/')
@@ -560,13 +560,13 @@ def cancelar_pedido(request, codigo):
     if pedido.situacao != 'Faturado':
         messages.warning(request, 'Pedido não está faturado ou já foi cancelado.')
         return redirect(f'/pedidos/lista/?s={pedido.codigo}')
-    contas_pagas = ContaReceber.objects.filter(pedido=pedido, vinc_emp=pedido.vinc_emp, vinc_fil=pedido.vinc_fil, situacao='Paga').exists()
+    contas_pagas = ContaReceber.objects.filter(pedido=pedido, empresa=pedido.empresa, vinc_fil=pedido.vinc_fil, situacao='Paga').exists()
     if contas_pagas:
         messages.error(request, 'Não é possível cancelar: existem contas já recebidas.')
         return redirect(f'/pedidos/lista/?s={pedido.codigo}')
     try:
         with transaction.atomic():
-            ContaReceber.objects.filter(pedido=pedido, vinc_emp=pedido.vinc_emp, vinc_fil=pedido.vinc_fil, situacao='Aberta').delete()
+            ContaReceber.objects.filter(pedido=pedido, empresa=pedido.empresa, vinc_fil=pedido.vinc_fil, situacao='Aberta').delete()
             for item in pedido.itens.select_related('produto'):
                 adicionar_estoque(estoque=pedido.vinc_fil.estoque.estoque_padrao,produto=item.produto,quantidade=item.quantidade,usuario=request.user,
                     descricao=f'Estorno referente ao cancelamento do pedido {pedido.codigo}',
@@ -608,7 +608,7 @@ def gerar_pagamento_pedido(request, pedido_id):
                 buffer = BytesIO()
                 img.save(buffer, format="PNG")
                 return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-            pedido = get_object_or_404(Pedido, codigo=pedido_id, vinc_emp=empresa)
+            pedido = get_object_or_404(Pedido, codigo=pedido_id, empresa=empresa)
             # 🔹 Validação da situação
             if pedido.situacao != "Aberto":
                 return JsonResponse({"erro": f"Bloqueado: A situação deste pedido é '{pedido.situacao}' e não 'Aberto'."})
@@ -630,7 +630,7 @@ def gerar_pagamento_pedido(request, pedido_id):
             PedidoFormaPgto.objects.filter(pedido=pedido).delete()
             # Grava novamente as formas
             for f in formas:
-                forma = FormaPgto.objects.get(codigo=f["forma"], vinc_emp=empresa)
+                forma = FormaPgto.objects.get(codigo=f["forma"], empresa=empresa)
                 PedidoFormaPgto.objects.create(pedido=pedido, forma_pgto=forma, valor=f["valor"])
             try:
                 pagamentos = gerar_pagamentos_pedido(pedido)
@@ -654,7 +654,7 @@ def gerar_pagamento_pedido(request, pedido_id):
 
 @login_required
 def status_pagamento_pedido(request, pedido_id):
-    pedido = get_object_or_404(Pedido, codigo=pedido_id, vinc_emp=request.user.empresa)
+    pedido = get_object_or_404(Pedido, codigo=pedido_id, empresa=request.user.empresa)
     return JsonResponse({"status": pedido.status_pagamento, "situacao": pedido.situacao})
 
 def gerar_qr_base64(payload_pix):
@@ -680,7 +680,7 @@ from django.db.models import Sum
 
 @login_required
 def imprimir_cupom_pedido(request, codigo):
-    pedido = get_object_or_404(Pedido,codigo=codigo,vinc_emp=request.user.empresa)
+    pedido = get_object_or_404(Pedido,codigo=codigo,empresa=request.user.empresa)
     contas_receber = ContaReceber.objects.filter(pedido=pedido).select_related('forma_pgto').order_by('data_vencimento')
     total_contas_receber = contas_receber.aggregate(total=Sum('valor'))['total'] or 0
     formas_pgto = pedido.formas_pgto.select_related('forma_pgto').all()
@@ -692,7 +692,7 @@ def imprimir_cupom_pedido(request, codigo):
 
 @login_required
 def imprimir_pedido(request, codigo):
-    pedido = get_object_or_404(Pedido.objects.select_related('cli', 'vendedor', 'vinc_fil', 'vinc_emp', 'caixa', 'tabela_preco').prefetch_related('itens__produto', 'formas_pgto__forma_pgto', 'pagamentos__forma_pgto'), codigo=codigo, vinc_emp=request.user.empresa)
+    pedido = get_object_or_404(Pedido.objects.select_related('cli', 'vendedor', 'vinc_fil', 'empresa', 'caixa', 'tabela_preco').prefetch_related('itens__produto', 'formas_pgto__forma_pgto', 'pagamentos__forma_pgto'), codigo=codigo, empresa=request.user.empresa)
     total_itens = sum(i.subtotal for i in pedido.itens.all())
     total_pago = sum(p.valor for p in pedido.pagamentos.all() if p.status == 'pago')
     lg_emp = img_base64(pedido.vinc_fil.logo.path)

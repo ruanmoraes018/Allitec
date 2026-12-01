@@ -15,12 +15,12 @@ class CaixaForm(forms.ModelForm):
         # Captura e remove a empresa dos kwargs de forma segura
         self.empresa = kwargs.pop('empresa', None)
         super().__init__(*args, **kwargs)
-        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'vinc_emp', None):
+        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'empresa', None):
             self.empresa = self.instance.empresa
         if self.empresa:
-            pdvs = PDV.objects.filter(vinc_emp=self.empresa)
+            pdvs = PDV.objects.filter(empresa=self.empresa)
             self.fields['terminal'].choices = [('', 'Escolha uma opção')] + [(str(p.codigo), p.nome.upper()) for p in pdvs]
-            formas = FormaPgto.objects.filter(vinc_emp=self.empresa)
+            formas = FormaPgto.objects.filter(empresa=self.empresa)
             for forma in formas:
                 self.fields[f'forma_{forma.id}'] = forms.DecimalField(label=forma.descricao, required=False, initial=0, widget=forms.NumberInput(attrs={'class': 'form-control form-control-sm', 'step': '0.01'}))
             if self.instance and self.instance.pk:
@@ -37,7 +37,7 @@ class CaixaForm(forms.ModelForm):
             # Se o usuário preencheu o campo, fazemos a conversão genérica
             if codigo:
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui o código string pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")

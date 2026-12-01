@@ -28,7 +28,7 @@ def lista_tecnicos(request):
     p_dt = request.GET.get('p_dt')
     reg = request.GET.get('reg', '10')
     empresa=request.user.empresa
-    tecnicos = Tecnico.objects.filter(vinc_emp=empresa)
+    tecnicos = Tecnico.objects.filter(empresa=empresa)
     if tp == 'nome' and s:
         norm_s = remove_accents(s).lower()
         tecnicos = tecnicos.filter(nome__icontains=norm_s).order_by('nome')
@@ -58,7 +58,7 @@ def lista_tecnicos_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome__icontains=termo_busca)
-        tecnicos = Tecnico.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        tecnicos = Tecnico.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': tecnico.codigo, 'text': f"{tecnico.nome.upper()}"} for tecnico in tecnicos]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -82,7 +82,7 @@ def add_tecnico(request):
     try:
         with transaction.atomic():
             t = form.save(commit=False)
-            t.vinc_emp = empresa
+            t.empresa = empresa
             t.save()
             registrar_log(request, "CRIAR", "Técnico", t.nome, f"Adicionou o técnico: {t.codigo} - {t.nome}", t.id, gerar_alteracoes(obj_novo=t))
             messages.success(request, 'Técnico adicionado com sucesso!')
@@ -105,8 +105,8 @@ def add_tecnico(request):
 def att_tecnico(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    tec = get_object_or_404(Tecnico, codigo=codigo, vinc_emp=empresa)
-    it_old = Tecnico.objects.get(codigo=tec.codigo, vinc_emp=empresa)
+    tec = get_object_or_404(Tecnico, codigo=codigo, empresa=empresa)
+    it_old = Tecnico.objects.get(codigo=tec.codigo, empresa=empresa)
     if not request.user.has_perm('tecnicos.change_tecnico'):
         messages.info(request, 'Você não tem permissão para editar técnicos.')
         return redirect('/tecnicos/lista/')
@@ -148,7 +148,7 @@ def del_tecnico(request, codigo):
         return redirect('/tecnicos/lista/')
     try:
         with transaction.atomic():
-            tec = get_object_or_404(Tecnico, codigo=codigo, vinc_emp=request.user.empresa)
+            tec = get_object_or_404(Tecnico, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Técnico", tec.nome,f"Excluiu o técnico: {tec.codigo} - {tec.nome}",tec.id, gerar_alteracoes(obj_antigo=tec))
             tec.delete()
             messages.success(request, 'Técnico deletado com sucesso!')

@@ -37,7 +37,7 @@ class EstoqueForm(forms.ModelForm):
 
             filiais = (
                 Filial.objects
-                .filter(vinc_emp=self.empresa)
+                .filter(empresa=self.empresa)
                 .order_by('codigo')
             )
 
@@ -79,7 +79,7 @@ class EstoqueForm(forms.ModelForm):
 
                     filial_usuario = self.user.filial_user
 
-                    if filial_usuario.vinc_emp_id == self.empresa.pk:
+                    if filial_usuario.empresa_id == self.empresa.pk:
                         self.initial['filial'] = str(
                             filial_usuario.codigo
                         )
@@ -112,7 +112,7 @@ class EstoqueForm(forms.ModelForm):
             try:
                 filial = Filial.objects.get(
                     codigo=codigo_filial,
-                    vinc_emp=self.empresa
+                    empresa=self.empresa
                 )
 
                 cleaned_data['filial'] = filial

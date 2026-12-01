@@ -26,7 +26,7 @@ def lista_pdvs(request):
     fil = request.GET.get('fil')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    pdvs = PDV.objects.filter(vinc_emp=empresa)
+    pdvs = PDV.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         pdvs = pdvs.filter(nome__icontains=norm_s).order_by('nome')
@@ -35,7 +35,7 @@ def lista_pdvs(request):
         except ValueError: pdvs = PDV.objects.none()
     if sit and sit != 'Todos': pdvs = pdvs.filter(situacao=sit)
     if fil: pdvs = pdvs.filter(vinc_fil_codigo=fil)
-    filiais = Filial.objects.filter(vinc_emp=request.user.empresa)
+    filiais = Filial.objects.filter(empresa=request.user.empresa)
     if reg == 'todos': num_pagina = pdvs.count() or 1
     else:
         try: num_pagina = int(reg) if int(reg) > 0 else 1
@@ -52,7 +52,7 @@ def lista_pdvs_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome__icontains=termo_busca)
-        pdvs = PDV.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        pdvs = PDV.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': p.codigo, 'text': f"{p.nome.upper()}"} for p in pdvs]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -76,7 +76,7 @@ def add_pdv(request):
     try:
         with transaction.atomic():
             b = form.save(commit=False)
-            b.vinc_emp = request.user.empresa
+            b.empresa = request.user.empresa
             b.save()
             registrar_log(request, "CRIAR", "PDV", b.nome, f"Adicionou o PDV: {b.codigo} - {b.nome}", b.id, gerar_alteracoes(obj_novo=b))
             messages.success(request, 'PDV adicionado com sucesso!')
@@ -99,8 +99,8 @@ def add_pdv(request):
 def att_pdv(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    b = get_object_or_404(PDV, codigo=codigo, vinc_emp=empresa)
-    it_old = PDV.objects.get(codigo=b.codigo, vinc_emp=empresa)
+    b = get_object_or_404(PDV, codigo=codigo, empresa=empresa)
+    it_old = PDV.objects.get(codigo=b.codigo, empresa=empresa)
     form = PDVForm(instance=b, empresa=empresa, user=request.user)
     if not request.user.has_perm('pdvs.change_pdv'):
         messages.info(request, 'Você não tem permissão para editar PDVs.')
@@ -143,7 +143,7 @@ def del_pdv(request, codigo):
         return redirect('/pdvs/lista/')
     try:
         with transaction.atomic():
-            b = get_object_or_404(PDV, codigo=codigo, vinc_emp=request.user.empresa)
+            b = get_object_or_404(PDV, codigo=codigo, empresa=request.user.empresa)
             if b.caixamovimento_set.exists():
                 messages.error(request, 'Não é possível deletar este PDV porque existem movimentos associados a ele.')
                 return redirect('/pdvs/lista/')

@@ -23,7 +23,7 @@ def lista_grupos_regras(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    grupos_regras = GrupoRegraProduto.objects.filter(vinc_emp=empresa)
+    grupos_regras = GrupoRegraProduto.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         grupos_regras = grupos_regras.filter(descricao__icontains=norm_s).order_by('descricao')
@@ -46,7 +46,7 @@ def lista_grupos_regras_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(descricao__icontains=termo_busca) | Q(cod_local=termo_busca)
         else: condicao_busca = Q(descricao__icontains=termo_busca)
-        grupos_regras = GrupoRegraProduto.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        grupos_regras = GrupoRegraProduto.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': grupo.cod_local, 'text': f"{grupo.descricao.upper()}"} for grupo in grupos_regras]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -70,7 +70,7 @@ def add_grupo_regras(request):
     try:
         with transaction.atomic():
             g = form.save(commit=False)
-            g.vinc_emp = empresa
+            g.empresa = empresa
             g.save()
             registrar_log(request, "CRIAR", "Grupo de Regras", g.descricao,f"Adicionou o grupo de regras: {g.cod_local} - {g.descricao}",g.id, gerar_alteracoes(obj_novo=g))
             messages.success(request, 'Grupo de Regras adicionado com sucesso!')
@@ -93,8 +93,8 @@ def add_grupo_regras(request):
 def att_grupo_regras(request, cod_local):
     error_messages = []
     empresa = request.user.empresa
-    g = get_object_or_404(GrupoRegraProduto, cod_local=cod_local, vinc_emp=empresa)
-    it_old = GrupoRegraProduto.objects.get(cod_local=g.cod_local, vinc_emp=empresa)
+    g = get_object_or_404(GrupoRegraProduto, cod_local=cod_local, empresa=empresa)
+    it_old = GrupoRegraProduto.objects.get(cod_local=g.cod_local, empresa=empresa)
     if not request.user.has_perm('regras_produto.change_gruporegraproduto'):
         messages.info(request, 'Você não tem permissão para editar grupos de regras.')
         return redirect('/grupo_regras/lista/')
@@ -136,7 +136,7 @@ def del_grupo_regras(request, cod_local):
         return redirect('/grupo_regras/lista/')
     try:
         with transaction.atomic():
-            g = get_object_or_404(GrupoRegraProduto, cod_local=cod_local, vinc_emp=request.user.empresa)
+            g = get_object_or_404(GrupoRegraProduto, cod_local=cod_local, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Grupo de Regras", g.descricao,f"Excluiu o grupo de regras: {g.cod_local} - {g.descricao}",g.id, gerar_alteracoes(obj_antigo=g))
             g.delete()
             messages.success(request, 'Grupo de Regras deletado com sucesso!')

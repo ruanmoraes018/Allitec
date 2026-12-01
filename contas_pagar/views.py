@@ -80,7 +80,7 @@ def lista_contas_pagar(request):
     tot_j = sum((o.valor_juros or Decimal('0.00')) for o in contas_pagar.object_list if o.situacao == 'Aberta')
     tot_m = sum((o.valor_multa or Decimal('0.00')) for o in contas_pagar.object_list if o.situacao == 'Aberta')
     tot_g = tot_vencido + tot_vencer + tot_j + tot_m
-    filiais = Filial.objects.filter(vinc_emp=request.user.empresa)
+    filiais = Filial.objects.filter(empresa=request.user.empresa)
     return render(request, 'contas_pagar/lista.html', {'contas_pagar':contas_pagar,'filiais':filiais,'fil':fil,'forn':forn,'sit':sit,'dt_ini':dt_ini,'dt_fim':dt_fim,'p_dt':por_dt,
         'list_p': list_p, 'ordem': ordem, 'reg': reg,'tot_vencido': tot_vencido, 'tot_vencer': tot_vencer, 'tot_j': tot_j, 'tot_m': tot_m, 'tot_g': tot_g,
     })

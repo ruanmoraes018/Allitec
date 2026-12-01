@@ -30,8 +30,8 @@
                 <form method="GET" id="search-form">
                     <div class="row g-3 align-items-end">
                         <div class="col-xl-2 col-md-4 flex-md-fill">
-                            <label for="vinc_emp" class="form-label small text-secondary fw-semibold">Filial</label>
-                            <select name="fil" id="vinc_emp" class="form-select form-select-sm">
+                            <label for="empresa" class="form-label small text-secondary fw-semibold">Filial</label>
+                            <select name="fil" id="empresa" class="form-select form-select-sm">
                                 <option value="">Escolha uma opção</option>
                                 {% for f in filiais %}
                                     <option value="{{ f.codigo }}" {% if request.GET.fil == f.codigo|stringformat:"s" %}selected{% endif %}>{{ f }}</option>

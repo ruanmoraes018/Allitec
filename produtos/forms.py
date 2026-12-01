@@ -31,12 +31,12 @@ class ProdutoForm(forms.ModelForm):
         # Captura e remove a empresa dos kwargs de forma segura
         self.empresa = kwargs.pop('empresa', None)
         super().__init__(*args, **kwargs)
-        if not self.empresa and self.instance and self.instance.pk and self.instance.vinc_emp:
-            self.empresa = self.instance.vinc_emp
+        if not self.empresa and self.instance and self.instance.pk and self.instance.empresa:
+            self.empresa = self.instance.empresa
         if self.empresa:
-            unidades = Unidade.objects.filter(vinc_emp=self.empresa)
-            grupos = Grupo.objects.filter(vinc_emp=self.empresa)
-            marcas = Marca.objects.filter(vinc_emp=self.empresa)
+            unidades = Unidade.objects.filter(empresa=self.empresa)
+            grupos = Grupo.objects.filter(empresa=self.empresa)
+            marcas = Marca.objects.filter(empresa=self.empresa)
             self.fields['unidProd'].choices = [('', 'Escolha uma opção')] + [(str(u.codigo), u.nome_unidade.upper()) for u in unidades]
             self.fields['grupo'].choices = [('', 'Escolha uma opção')] + [(str(g.codigo), g.nome_grupo.upper()) for g in grupos]
             self.fields['marca'].choices = [('', 'Escolha uma opção')] + [(str(m.codigo), m.nome_marca.upper()) for m in marcas]
@@ -62,7 +62,7 @@ class ProdutoForm(forms.ModelForm):
             # Se o usuário preencheu o campo (não é None e nem string vazia)
             if codigo and codigo != '':
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")

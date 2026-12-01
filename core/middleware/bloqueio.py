@@ -45,7 +45,7 @@ class BloqueioInadimplenciaMiddleware:
         if not filial:
             return self.get_response(request)
 
-        empresa = filial.vinc_emp
+        empresa = filial.empresa
 
         # EMPRESA INATIVA
         if filial.situacao != 'Ativa':

@@ -8119,7 +8119,7 @@ $(document).ready(function() {
     $('#id_solicitante, #tecnico, #id_tec').select2({
         placeholder:opSel, allowClear:true, minimumInputLength:1, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/tecnicos/lista_ajax/')}).on('select2:open', focSel2);
     // Filiais
-    $('#id_filial, #vinc_emp, #id_vinc_emp, [id^=filial_cr], #id_filial_user, #id_vinc_fil').select2({
+    $('#id_filial, #empresa, #id_empresa, [id^=filial_cr], #id_filial_user, #id_vinc_fil').select2({
         placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/filiais/lista_ajax/')}).on('select2:open', focSel2);
     // Usuários
     $('#usuario').select2({

@@ -45,7 +45,7 @@ class Filial(models.Model):
     tel = models.CharField(max_length=15, verbose_name='Fone')
     fantasia_normalizado = models.CharField(max_length=255, editable=False)
     logo = models.FileField(upload_to=caminho_logo_filial, null=True, blank=True, default='default_logo.png')
-    vinc_emp = models.ForeignKey(Empresa, on_delete=models.CASCADE)
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE)
     dt_criacao = models.DateField(verbose_name="Data de Registro", null=True, blank=True, db_index=True)
     dt_inativacao = models.DateField(verbose_name="Data de Inativação", null=True, blank=True, db_index=True)
     principal = models.BooleanField(default=False, verbose_name='Filial Principal')
@@ -60,7 +60,7 @@ class Filial(models.Model):
         FilialEstoque.objects.get_or_create(filial=self)
         FilialImpressao.objects.get_or_create(filial=self)
         FilialObservacao.objects.get_or_create(filial=self)
-        FilialWhatsApp.objects.get_or_create(filial=self, defaults={'instancia': f'allitec_e{self.vinc_emp_id}_f{self.codigo}'})
+        FilialWhatsApp.objects.get_or_create(filial=self, defaults={'instancia': f'allitec_e{self.empresa_id}_f{self.codigo}'})
 
     def save(self, *args, **kwargs):
         # ── Remove logo antiga se foi trocada ───────────────────────────
@@ -80,15 +80,15 @@ class Filial(models.Model):
 
         # ── 1º e único save — gera o PK ─────────────────────────────────
         super().save(*args, **kwargs)
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Filial.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Filial.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
             return
 
     def clean(self):
         if self.principal:
-            qs = Filial.objects.filter(vinc_emp=self.vinc_emp, principal=True)
+            qs = Filial.objects.filter(empresa=self.empresa, principal=True)
             if self.pk: qs = qs.exclude(pk=self.pk)
             if qs.exists(): raise ValidationError("Já existe uma filial principal para esta empresa.")
     def __str__(self):
@@ -96,7 +96,7 @@ class Filial(models.Model):
 
     class Meta:
         verbose_name_plural = "Filiais"
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_filial_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_filial_empresa')]
 
 class FilialFinanceiro(models.Model):
     filial = models.OneToOneField('filiais.Filial', on_delete=models.CASCADE, related_name='financeiro')
@@ -192,7 +192,7 @@ class FilialWhatsApp(models.Model):
         return f"{self.filial.fantasia} - {self.instancia}"
 
     def gerar_instancia_whatsapp(filial):
-        return f'allitec_e{filial.vinc_emp_id}_f{filial.codigo}'
+        return f'allitec_e{filial.empresa_id}_f{filial.codigo}'
 
 def caminho_foto_usuario(instance, filename):
     ext = filename.split('.')[-1]

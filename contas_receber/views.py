@@ -50,7 +50,7 @@ def lista_contas_receber(request):
     list_p = request.GET.get('list_p', 'dt_v')
     ordem = request.GET.get('ordem', 'vinc_fil__fantasia')
     empresa = request.user.empresa
-    contas_receber = ContaReceber.objects.filter(vinc_emp=empresa)
+    contas_receber = ContaReceber.objects.filter(empresa=empresa)
     # Aplica a regra de acesso às filiais
     contas_receber, aguardando_filial = aplicar_filtro_filial(request, contas_receber)
     if not dt_ini and not dt_fim and not por_dt and not aguardando_filial:
@@ -86,8 +86,8 @@ def lista_contas_receber(request):
     tot_j = sum((o.valor_juros or Decimal('0.00')) for o in contas_receber.object_list if o.situacao == 'Aberta')
     tot_m = sum((o.valor_multa or Decimal('0.00')) for o in contas_receber.object_list if o.situacao == 'Aberta')
     tot_g = tot_vencido + tot_vencer + tot_j + tot_m
-    filiais = Filial.objects.filter(vinc_emp=request.user.empresa)
-    formas_pgto = FormaPgto.objects.filter(vinc_emp=request.user.empresa)
+    filiais = Filial.objects.filter(empresa=request.user.empresa)
+    formas_pgto = FormaPgto.objects.filter(empresa=request.user.empresa)
     return render(request, 'contas_receber/lista.html', {
         'contas_receber': contas_receber, 'filiais': filiais, 'formas_pgto': formas_pgto, 'fil': fil,
         'cli': cli, 'sit': sit, 'dt_ini': dt_ini, 'dt_fim': dt_fim, 'p_dt': por_dt, 'list_p': list_p, 'ordem': ordem, 'reg': reg,
@@ -97,14 +97,14 @@ def lista_contas_receber(request):
 @login_required
 def lista_contas_receber_ajax(request):
     term = request.GET.get('term', '')
-    contas_receber = ContaReceber.objects.filter(vinc_fil__fantasia=term, vinc_emp=request.user.empresa)
+    contas_receber = ContaReceber.objects.filter(vinc_fil__fantasia=term, empresa=request.user.empresa)
     data = {'contas_receber': [{'id': cr.codigo, 'filial': cr.vinc_fil.fantasia, 'cliente': cr.cliente.fantasia} for cr in contas_receber]}
     return JsonResponse(data)
 
 @login_required
 def detalhes_conta_receber_ajax(request, codigo):
     try:
-        cr = get_object_or_404(ContaReceber.objects.select_related('cliente', 'vinc_fil', 'forma_pgto', 'pedido', 'orcamento').prefetch_related('formas_baixa__forma_pgto'), codigo=codigo, vinc_emp=request.user.empresa)
+        cr = get_object_or_404(ContaReceber.objects.select_related('cliente', 'vinc_fil', 'forma_pgto', 'pedido', 'orcamento').prefetch_related('formas_baixa__forma_pgto'), codigo=codigo, empresa=request.user.empresa)
         formas = []
         for i, f in enumerate(cr.formas_baixa.all(), start=1):
             formas.append({"item": f"{i:03}", "forma": f.forma_pgto.descricao, "valor": str(f.valor)})
@@ -137,7 +137,7 @@ def add_conta_receber(request):
     try:
         with transaction.atomic():
             cr = form.save(commit=False)
-            cr.vinc_emp = request.user.empresa
+            cr.empresa = request.user.empresa
             cr.valor = parse_decimal(request.POST.get('valor'))
             cr.data_emissao = datetime.now().date()
             cr.save()
@@ -164,8 +164,8 @@ def add_conta_receber(request):
 def att_conta_receber(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    cr = get_object_or_404(ContaReceber, codigo=codigo, vinc_emp=request.user.empresa)
-    it_old = ContaReceber.objects.get(codigo=cr.codigo, vinc_emp=request.user.empresa)
+    cr = get_object_or_404(ContaReceber, codigo=codigo, empresa=request.user.empresa)
+    it_old = ContaReceber.objects.get(codigo=cr.codigo, empresa=request.user.empresa)
     form = ContaReceberForm(instance=cr, empresa=request.user.empresa)
     if not request.user.has_perm('contas_receber.change_contareceber'):
         messages.info(request, 'Você não tem permissão para editar contas à receber.')
@@ -212,7 +212,7 @@ def del_conta_receber(request, codigo):
         return redirect('/contas_receber/lista/')
     try:
         with transaction.atomic():
-            cr = get_object_or_404(ContaReceber, codigo=codigo, vinc_emp=request.user.empresa)
+            cr = get_object_or_404(ContaReceber, codigo=codigo, empresa=request.user.empresa)
             registrar_log(
                 request, "EXCLUIR", "Conta à Receber", cr.num_conta,
                 f"Excluiu a conta à receber: {cr.num_conta} - {cr.cliente.fantasia}",
@@ -240,7 +240,7 @@ def pagar_conta_receber(request, codigo):
     cr = get_object_or_404(
         ContaReceber,
         codigo=codigo,
-        vinc_emp=request.user.empresa
+        empresa=request.user.empresa
     )
 
     if cr.situacao == 'Paga':
@@ -369,7 +369,7 @@ def pagar_conta_receber(request, codigo):
             for item in formas_processadas:
                 forma = FormaPgto.objects.get(
                     codigo=item["forma_id"],
-                    vinc_emp=request.user.empresa
+                    empresa=request.user.empresa
                 )
 
                 pagamentos.append({
@@ -530,7 +530,7 @@ def pagar_conta_receber(request, codigo):
 @login_required
 @transaction.atomic
 def estornar_conta_receber(request, codigo):
-    cr = get_object_or_404(ContaReceber, codigo=codigo, vinc_emp=request.user.empresa)
+    cr = get_object_or_404(ContaReceber, codigo=codigo, empresa=request.user.empresa)
     try:
         with transaction.atomic():
             cr.estornar()
@@ -555,7 +555,7 @@ def estornar_conta_receber(request, codigo):
 @login_required
 def gerar_pix_conta_receber(request, conta_id):
     erros = []
-    conta = get_object_or_404(ContaReceber, codigo=conta_id, vinc_emp=request.user.empresa)
+    conta = get_object_or_404(ContaReceber, codigo=conta_id, empresa=request.user.empresa)
     if conta.situacao == "Paga": return JsonResponse({"erro": "Conta já paga"})
     formas_json = request.POST.get("formas", "[]")
     try: formas = json.loads(formas_json)
@@ -573,7 +573,7 @@ def gerar_pix_conta_receber(request, conta_id):
                 valor = Decimal(str(f.get("valor", 0)))
                 forma_id = f.get("forma_id")
                 if valor <= 0 or not forma_id: continue
-                forma = FormaPgto.objects.filter(codigo=forma_id, vinc_emp=request.user.empresa).first()
+                forma = FormaPgto.objects.filter(codigo=forma_id, empresa=request.user.empresa).first()
                 if not forma: continue
                 total += valor
                 if (forma.gateway or "").strip().lower() not in ["", "nenhum", "none"]: forma_pix = forma
@@ -603,7 +603,7 @@ def gerar_pix_conta_receber(request, conta_id):
 
 @login_required
 def status_pagamento_conta(request, conta_id):
-    conta = get_object_or_404(ContaReceber, codigo=conta_id, vinc_emp=request.user.empresa)
+    conta = get_object_or_404(ContaReceber, codigo=conta_id, empresa=request.user.empresa)
     total_pago = conta.formas_baixa.aggregate(total=Sum('valor'))['total'] or Decimal('0.00')
     conta.valor_pago = total_pago
     if conta.saldo <= 0 and conta.valor_pago > 0:
@@ -618,7 +618,7 @@ def status_pagamento_conta(request, conta_id):
 @login_required
 def imprimir_carne(request, codigo):
     empresa = request.user.empresa
-    conta = get_object_or_404(ContaReceber.objects.select_related("pedido", "orcamento", "cliente", "vinc_fil", "vinc_fil__cidade_fil",), codigo=codigo, vinc_emp=empresa,)
+    conta = get_object_or_404(ContaReceber.objects.select_related("pedido", "orcamento", "cliente", "vinc_fil", "vinc_fil__cidade_fil",), codigo=codigo, empresa=empresa,)
     # Descobre a origem das parcelas
     if conta.pedido:
         documento = conta.pedido
@@ -666,7 +666,7 @@ def imprimir_carne(request, codigo):
 
 @login_required
 def recibo_cr(request, codigo):
-    cr = get_object_or_404(ContaReceber.objects.select_related("cliente", "vinc_emp", "vinc_fil").prefetch_related("formas_baixa__forma_pgto"), codigo=codigo, vinc_emp=request.user.empresa)
+    cr = get_object_or_404(ContaReceber.objects.select_related("cliente", "empresa", "vinc_fil").prefetch_related("formas_baixa__forma_pgto"), codigo=codigo, empresa=request.user.empresa)
     logo_base64 = None
     if cr.vinc_fil and cr.vinc_fil.logo:
         logo_path = os.path.join(settings.MEDIA_ROOT, str(cr.vinc_fil.logo))

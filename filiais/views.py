@@ -84,7 +84,7 @@ def validar_certificado_filial(filial, arquivo=None, senha=None):
 @login_required
 def validar_certificado_salvo(request, codigo):
     empresa = request.user.empresa
-    filial = get_object_or_404(Filial, codigo=codigo, vinc_emp=empresa)
+    filial = get_object_or_404(Filial, codigo=codigo, empresa=empresa)
     print("FILIAL:", filial)
     print("SENHA:", filial.fiscal.senha_certificado)
     try:
@@ -151,16 +151,16 @@ def verificar_ou_criar_localizacao(request):
     cidade_nome = cidade_nome.strip().upper()
     bairro_nome = bairro_nome.strip().upper() if bairro_nome else None
     # Estado
-    estado = Estado.objects.filter(nome_estado__iexact=estado_nome, vinc_emp=request.user.empresa).first()
-    if not estado: estado = Estado.objects.create(nome_estado=estado_nome, vinc_emp=request.user.empresa)
+    estado = Estado.objects.filter(nome_estado__iexact=estado_nome, empresa=request.user.empresa).first()
+    if not estado: estado = Estado.objects.create(nome_estado=estado_nome, empresa=request.user.empresa)
     # Cidade
-    cidade = Cidade.objects.filter(nome_cidade__iexact=cidade_nome, vinc_emp=request.user.empresa).first()
-    if not cidade: cidade = Cidade.objects.create(nome_cidade=cidade_nome, vinc_emp=request.user.empresa)
+    cidade = Cidade.objects.filter(nome_cidade__iexact=cidade_nome, empresa=request.user.empresa).first()
+    if not cidade: cidade = Cidade.objects.create(nome_cidade=cidade_nome, empresa=request.user.empresa)
     # Bairro
     bairro = None
     if bairro_nome:
-        bairro = Bairro.objects.filter(nome_bairro__iexact=bairro_nome, vinc_emp=request.user.empresa).first()
-        if not bairro: bairro = Bairro.objects.create(nome_bairro=bairro_nome, vinc_emp=request.user.empresa)
+        bairro = Bairro.objects.filter(nome_bairro__iexact=bairro_nome, empresa=request.user.empresa).first()
+        if not bairro: bairro = Bairro.objects.create(nome_bairro=bairro_nome, empresa=request.user.empresa)
     response = {'estado_id':estado.codigo,'estado_nome':estado.nome_estado,'cidade_id':cidade.codigo,'cidade_nome':cidade.nome_cidade,'bairro_id':bairro.codigo if bairro else "",
         'bairro_nome':bairro.nome_bairro if bairro else "",
     }
@@ -188,7 +188,7 @@ def verificar_parcelas(request):
 @login_required
 def lista_estoques_filial(request, codigo):
     empresa = request.user.empresa
-    filial = get_object_or_404(Filial, codigo=codigo, vinc_emp=empresa)
+    filial = get_object_or_404(Filial, codigo=codigo, empresa=empresa)
     estoques = Estoque.objects.filter(filial=filial, empresa=empresa).order_by('codigo')
     dados = [{'codigo': estoque.codigo, 'descricao': estoque.descricao} for estoque in estoques]
     return JsonResponse(dados, safe=False)
@@ -228,7 +228,7 @@ def lista_filiais(request):
     p_dt = request.GET.get('p_dt')         # filtrar por data? Sim / Não
     reg = request.GET.get('reg', '10')     # registros por página
     empresa = request.user.empresa
-    filiais = Filial.objects.filter(vinc_emp=empresa)
+    filiais = Filial.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         filiais = filiais.filter(fantasia_normalizado__icontains=norm_s).order_by('fantasia')
@@ -272,7 +272,7 @@ def lista_filiais_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(fantasia__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(fantasia__icontains=termo_busca)
-        filiais = Filial.objects.filter(condicao_busca, vinc_emp=empresa)
+        filiais = Filial.objects.filter(condicao_busca, empresa=empresa)
         # Se o usuário utiliza filiais permitidas, limita a consulta
         if request.user.opfilial == "0":
             filiais = filiais.filter(id__in=request.user.filiais_permitidas.all())
@@ -292,7 +292,7 @@ def dados_filiais_js(request):
 
     filiais = (
         Filial.objects
-        .filter(vinc_emp=empresa, situacao='Ativa')
+        .filter(empresa=empresa, situacao='Ativa')
         .select_related(
             'orcamento_porta',
             'financeiro',
@@ -385,7 +385,7 @@ def dados_filiais_js(request):
 @login_required
 @require_GET
 def whatsapp_status(request, codigo):
-    filial = get_object_or_404(Filial,codigo=codigo,vinc_emp=request.user.empresa)
+    filial = get_object_or_404(Filial,codigo=codigo,empresa=request.user.empresa)
     try:
         config = filial.whatsapp
     except FilialWhatsApp.DoesNotExist:
@@ -403,7 +403,7 @@ def whatsapp_status(request, codigo):
 @login_required
 @require_GET
 def whatsapp_conectar(request, codigo):
-    filial = get_object_or_404(Filial,codigo=codigo,vinc_emp=request.user.empresa)
+    filial = get_object_or_404(Filial,codigo=codigo,empresa=request.user.empresa)
     try: config = filial.whatsapp
     except FilialWhatsApp.DoesNotExist: return JsonResponse({'success': False,'message': 'O WhatsApp desta filial ainda não foi configurado.'}, status=400)
     if not config.ativo: return JsonResponse({'success': False,'message': 'O WhatsApp desta filial está desativado.'}, status=400)
@@ -418,7 +418,7 @@ def whatsapp_conectar(request, codigo):
 @login_required
 @require_POST
 def whatsapp_desconectar(request, codigo):
-    filial = get_object_or_404(Filial,codigo=codigo,vinc_emp=request.user.empresa)
+    filial = get_object_or_404(Filial,codigo=codigo,empresa=request.user.empresa)
     try: config = filial.whatsapp
     except FilialWhatsApp.DoesNotExist: return JsonResponse({'success': False,'message': 'O WhatsApp desta filial ainda não foi configurado.'}, status=400)
     if not config.ativo: return JsonResponse({'success': False,'message': 'O WhatsApp desta filial está desativado.'}, status=400)
@@ -469,19 +469,19 @@ def add_filial(request):
                 error_messages.append(f"<i class='fa-solid fa-xmark'></i> Campo ({field.label}): {error}")
         return render(request, 'filiais/add.html', {'form': form, 'error_messages': error_messages})
     try:
-        filial_principal = Filial.objects.get(vinc_emp=empresa, principal=True)
+        filial_principal = Filial.objects.get(empresa=empresa, principal=True)
     except Filial.DoesNotExist:
         messages.error(request, 'Filial principal não encontrada para este usuário.')
         return redirect('/filiais/lista/')
     qtd_permitida = empresa.qtd_filial
-    total_filiais_vinculadas = (1 + filial_principal.filiais_secundarias.filter(vinc_emp=empresa, situacao='Ativa').count())
+    total_filiais_vinculadas = (1 + filial_principal.filiais_secundarias.filter(empresa=empresa, situacao='Ativa').count())
     if total_filiais_vinculadas >= qtd_permitida:
         messages.warning(request, f'Limite de {qtd_permitida} filial(is) ativa(s) atingido para sua empresa.')
         return redirect('/filiais/lista/')
     try:
         with transaction.atomic():
             nova_filial = form.save(commit=False)
-            nova_filial.vinc_emp = empresa
+            nova_filial.empresa = empresa
             nova_filial.vinculada_a = filial_principal
             nova_filial.principal = False
             nova_filial.situacao = "Ativa"
@@ -533,11 +533,11 @@ def add_filial(request):
 def att_filial(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    filial = get_object_or_404(Filial, codigo=codigo, vinc_emp=empresa)
+    filial = get_object_or_404(Filial, codigo=codigo, empresa=empresa)
     if not request.user.has_perm("filiais.change_filial"):
         messages.info(request, "Você não tem permissão para editar filiais.")
         return redirect("/filiais/lista/")
-    it_old = Filial.objects.get(codigo=filial.codigo, vinc_emp=empresa)
+    it_old = Filial.objects.get(codigo=filial.codigo, empresa=empresa)
     # Garante que filiais antigas tenham todos os registros relacionados
     filial.garantir_configuracoes()
     financeiro = filial.financeiro
@@ -612,7 +612,7 @@ def att_filial(request, codigo):
 @login_required
 def del_filial(request, codigo):
     empresa = request.user.empresa
-    filial = get_object_or_404(Filial, codigo=codigo, vinc_emp=empresa)
+    filial = get_object_or_404(Filial, codigo=codigo, empresa=empresa)
     if not request.user.has_perm('filiais.delete_filial'):
         messages.info(request, 'Você não tem permissão para deletar filiais.')
         return redirect('/filiais/lista/')
@@ -653,7 +653,7 @@ def dashboard(request):
     ultimo_dia = hoje.replace(day=monthrange(hoje.year, hoje.month)[1], hour=23, minute=59, second=59, microsecond=999999)
     if filial:
         filial = int(filial)
-        filial_fantasia = Filial.objects.filter(codigo=filial, vinc_emp=request.user.empresa).first()
+        filial_fantasia = Filial.objects.filter(codigo=filial, empresa=request.user.empresa).first()
         filial_fantasia = filial_fantasia
     else:
         filial = request.user.filial_user.codigo
@@ -674,7 +674,7 @@ def dashboard(request):
         dt_ini = ""
         dt_fim = ""
         filial = request.user.filial_user.codigo
-    qs = (Orcamento.objects.filter(vinc_emp=request.user.empresa,vinc_fil__codigo=filial,dt_emi__range=(dt_ini_dt, dt_fim_dt))
+    qs = (Orcamento.objects.filter(empresa=request.user.empresa,vinc_fil__codigo=filial,dt_emi__range=(dt_ini_dt, dt_fim_dt))
         .select_related("solicitante", "cli").prefetch_related("formas_pgto").order_by("dt_emi")
     )
     # Somente orçamentos faturados
@@ -686,7 +686,7 @@ def dashboard(request):
     total_abertos = total_faturados = total_cancelados = 0
     tecnicos = defaultdict(lambda:{"nome":"","qtd":0,"total":0})
     clientes = defaultdict(lambda:{"nome":"","qtd":0,"total":0})
-    filiais = Filial.objects.filter(vinc_emp=request.user.empresa).order_by("fantasia")
+    filiais = Filial.objects.filter(empresa=request.user.empresa).order_by("fantasia")
     faturado_dia = defaultdict(lambda: Decimal("0.00"))
     for orc in qs:
         valor = sum(f.valor for f in orc.formas_pgto.all())

@@ -244,7 +244,7 @@
                                 </div>
                             {% endif %}
                             {% if not request.user.is_superuser %}
-                                {% if perms.entradas.view_entrada %}
+                                {% if perms.transferencias.view_transferenciaestoque or perms.entradas.view_entrada or perms.conferencias.view_conferenciaestoque %}
                                     <a class="btn btn-dark w-100 text-start" data-bs-toggle="collapse" href="#guiaEstoque" role="button" aria-expanded="false" aria-controls="guiaEstoque">
                                         <i class="fa-solid fa-box-open"></i> Estoque
                                     </a>
@@ -252,6 +252,12 @@
                                         <div class="p-2">
                                             {% if perms.entradas.view_entrada %}
                                                 <a href="{% url 'lista-entradas' %}" class="btn btn-dark w-100 mb-1 lista-funcao">Entrada de NF/Pedidos</a>
+                                            {% endif %}
+                                            {% if perms.conferencias.view_conferenciaestoque %}
+                                                <a href="{% url 'lista-conferencias' %}" class="btn btn-dark w-100 mb-1 lista-funcao">Conferências</a>
+                                            {% endif %}
+                                            {% if perms.transferencias.view_transferenciaestoque %}
+                                                <a href="{% url 'lista_transferencias' %}" class="btn btn-dark w-100 mb-1 lista-funcao">Transferências de Estoque</a>
                                             {% endif %}
                                         </div>
                                     </div>
@@ -430,7 +436,7 @@
         <script src="https://code.jquery.com/ui/1.14.1/jquery-ui.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
         <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
-
+        <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
         <!-- Tradução para português -->
         <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/pt.js"></script>
         <!-- Bootstrap JS -->

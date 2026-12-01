@@ -1,0 +1,724 @@
+
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Lista - Conferências{% endblock %}
+{% block content %}
+<div class="container-fluid py-3 min-vh-100">
+    <!-- Breadcrumb -->
+    <nav class="mt-5" aria-label="breadcrumb">
+        <ol class="breadcrumb p-2 m-2">
+            <li class="breadcrumb-item"><a href="{% url 'inicio' %}" class="text-decoration-none text-secondary" id="item-naveg"><i class="fas fa-home me-1"></i> Principal</a></li>
+            <li class="breadcrumb-item active text-dark fw-semibold">Conferências de Estoque</li>
+        </ol>
+    </nav>
+    <!-- Mensagens -->
+    {% if messages %}
+        <div id="django-messages" data-messages='[
+            {% for message in messages %}
+                {"text": "{{ message|escapejs }}", "tag": "{{ message.tags }}"}
+                {% if not forloop.last %},{% endif %}
+            {% endfor %}
+        ]'></div>
+    {% endif %}
+    <!-- Filtros -->
+    <div class="card border-0 shadow-sm rounded-3 mb-2">
+        <div class="card-body p-3">
+            <form method="GET" id="search-form">
+                <div class="row g-3 align-items-end">
+                    <div class="col-xl-1 col-md-3">
+                        <label for="tp" class="form-label small text-secondary fw-semibold">Filtrar por</label>
+                        <select name="tp" id="tp" class="form-select">
+                            <option value="cod" {% if request.GET.tp == 'cod' %}selected{% endif %}>Código</option>
+                            <option value="estoque" {% if request.GET.tp == 'estoque' %}selected{% endif %}>Estoque</option>
+                            <option value="filial" {% if request.GET.tp == 'filial' %}selected{% endif %}>Filial</option>
+                            <option value="responsavel" {% if request.GET.tp == 'responsavel' %}selected{% endif %}>Responsável</option>
+                        </select>
+                    </div>
+                    <div class="col-xl-2 col-md-5">
+                        <label for="s" class="form-label small text-secondary fw-semibold">Termo de busca</label>
+                        <input class="form-control" type="text" name="s" id="s" placeholder="Digite para buscar..." value="{{ request.GET.s|default:'' }}">
+                    </div>
+                    <div class="col-xl-2 col-md-4">
+                        <label for="situacao" class="form-label small text-secondary fw-semibold">Situação</label>
+                        <select class="form-select" name="sit" id="situacao">
+                            <option value="Todas" {% if request.GET.sit == 'Todas' or not request.GET.sit %}selected{% endif %}>Todas</option>
+                            <option value="ABERTA" {% if request.GET.sit == 'ABERTA' %}selected{% endif %}>Aberta</option>
+                            <option value="EM_ANDAMENTO" {% if request.GET.sit == 'EM_ANDAMENTO' %}selected{% endif %}>Em andamento</option>
+                            <option value="AGUARDANDO" {% if request.GET.sit == 'AGUARDANDO' %}selected{% endif %}>Aguardando aprovação</option>
+                            <option value="APROVADA" {% if request.GET.sit == 'APROVADA' %}selected{% endif %}>Aprovada</option>
+                            <option value="FINALIZADA" {% if request.GET.sit == 'FINALIZADA' %}selected{% endif %}>Finalizada</option>
+                            <option value="CANCELADA" {% if request.GET.sit == 'CANCELADA' %}selected{% endif %}>Cancelada</option>
+                        </select>
+                    </div>
+                    <div class="col-xl-1 col-md-3">
+                        <label for="tipo" class="form-label small text-secondary fw-semibold">Tipo</label>
+                        <select class="form-select" name="tipo" id="tipo">
+                            <option value="Todas" {% if request.GET.tipo == 'Todas' or not request.GET.tipo %}selected{% endif %}>Todas</option>
+                            <option value="GERAL" {% if request.GET.tipo == 'GERAL' %}selected{% endif %}>Geral</option>
+                            <option value="PARCIAL" {% if request.GET.tipo == 'PARCIAL' %}selected{% endif %}>Parcial</option>
+                        </select>
+                    </div>
+                    <div class="col-xl-2 col-md-4">
+                        <label class="form-label small text-secondary fw-semibold">Filtrar data</label>
+                        <select class="form-select" id="usar-data" name="p_dt">
+                            <option value="Nao" {% if request.GET.p_dt != 'Sim' %}selected{% endif %}>Não</option>
+                            <option value="Sim" {% if request.GET.p_dt == 'Sim' %}selected{% endif %}>Sim</option>
+                        </select>
+                    </div>
+                    <div class="col-xl-2 col-md-5">
+                        <label class="form-label small text-secondary fw-semibold">Período</label>
+                        <div class="input-group">
+                            <input class="form-control" type="text" name="dt_ini" id="data_inicio1" placeholder="De" value="{{ request.GET.dt_ini|default:'' }}">
+                            <span class="input-group-text bg-white text-secondary"><i class="fas fa-calendar-alt"></i></span>
+                            <input class="form-control" type="text" name="dt_fim" id="data_fim1" placeholder="Até" value="{{ request.GET.dt_fim|default:'' }}">
+                        </div>
+                    </div>
+                    <div class="col-xl-1 col-md-3">
+                        <label class="form-label small text-secondary fw-semibold">Exibir</label>
+                        <select class="form-select" name="reg" id="qtd_reg">
+                            <option value="10" {% if request.GET.reg == '10' or not request.GET.reg %}selected{% endif %}>10</option>
+                            <option value="20" {% if request.GET.reg == '20' %}selected{% endif %}>20</option>
+                            <option value="30" {% if request.GET.reg == '30' %}selected{% endif %}>30</option>
+                            <option value="40" {% if request.GET.reg == '40' %}selected{% endif %}>40</option>
+                            <option value="50" {% if request.GET.reg == '50' %}selected{% endif %}>50</option>
+                            <option value="todos" {% if request.GET.reg == 'todos' %}selected{% endif %}>Todos</option>
+                        </select>
+                    </div>
+                    <div class="col-xl-1 col-md-3 d-grid">
+                        <button class="btn btn-dark px-3" type="submit" title="Consultar"><i class="fa-solid fa-magnifying-glass me-1"></i> Filtrar</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- Listagem -->
+    <div class="card border-0 shadow-sm rounded-3 overflow-hidden mb-4">
+        <div class="list-group">
+            <!-- Cabeçalho -->
+            <div class="list-group-item bg-light fw-bold cabecalho-lista">
+                <div class="row align-items-center">
+                    <div class="col-md-1 text-center border-end">Ações</div>
+                    <div class="col-md-1 text-center border-end">Código</div>
+                    <div class="col-md-2 border-end">Filial / Estoque</div>
+                    <div class="col-md-1 text-center border-end">Tipo</div>
+                    <div class="col-md-2 text-center border-end">Situação</div>
+                    <div class="col-md-2 border-end">Responsável</div>
+                    <div class="col-md-2 text-center">Abertura</div>
+                    <div class="col-md-1 text-center">Itens</div>
+                </div>
+            </div>
+            <!-- Registros -->
+            {% for c in conferencias %}
+                <div class="list-group-item py-2 item-lista">
+                    <div class="row align-items-center linha-lista" style="font-size: 0.90rem;">
+                        <!-- Ações -->
+                        <div class="col-md-1 text-center mb-2 mb-md-0 acoes-col">
+                            <div class="btn-group btn-group-sm">
+                                <!-- Visualização comum -->
+                                <button type="button" class="btn btn-light border btnVisualizarConferencia" data-id="{{ c.pk }}" title="Visualizar conferência">
+                                    <i class="fas fa-eye text-primary"></i>
+                                </button>
+                                <!-- Revisão / aprovação -->
+                                {% if c.situacao == 'AGUARDANDO' %}
+                                    {% if perms.conferencias.change_conferenciaestoque %}
+                                        <button type="button" class="btn btn-light border btnRevisarConferencia" data-codigo="{{ c.codigo }}" data-url="{% url 'revisar-conferencia' c.codigo %}" title="Revisar conferência">
+                                            <i class="fas fa-clipboard-check text-success"></i>
+                                        </button>
+                                    {% endif %}
+                                {% endif %}
+                                {% if c.situacao == 'ABERTA' or c.situacao == 'EM_ANDAMENTO' %}
+                                    {% if perms.conferencias.change_conferenciaestoque %}
+                                        <a href="{% url 'att-conferencia' c.codigo %}" class="btn btn-light border" title="Editar observações">
+                                            <i class="fas fa-edit text-success"></i>
+                                        </a>
+                                    {% endif %}
+                                    {% if perms.conferencias.delete_conferenciaestoque %}
+                                        <button type="button" class="btn btn-light border" data-bs-toggle="modal" data-bs-target="#modal-cancelar-{{ c.pk }}" title="Cancelar conferência">
+                                            <i class="fas fa-ban text-danger"></i>
+                                        </button>
+                                    {% endif %}
+                                {% endif %}
+                            </div>
+                        </div>
+                        <!-- Código -->
+                        <div class="col-md-1 fw-bold text-center text-secondary codigo-col" data-label="Código:">#{{ c.codigo }}</div>
+                        <!-- Filial e estoque -->
+                        <div class="col-md-2 descricao-col" data-label="Estoque:">
+                            <div class="fw-bold">{{ c.estoque.filial.fantasia }}</div>
+                            <div class="small text-secondary">{{ c.estoque.descricao }}</div>
+                        </div>
+                        <!-- Tipo -->
+                        <div class="col-md-1 text-center codigo-col" data-label="Tipo:">
+                            {% if c.tipo == 'GERAL' %}<span class="badge bg-primary-subtle text-primary">Geral</span>
+                            {% else %}<span class="badge bg-info-subtle text-info-emphasis">Parcial</span>
+                            {% endif %}
+                        </div>
+                        <!-- Situação -->
+                        <div class="col-md-2 text-center codigo-col" data-label="Situação:">
+                            {% if c.situacao == 'ABERTA' %}<span class="badge bg-primary">Aberta</span>
+                            {% elif c.situacao == 'EM_ANDAMENTO' %}<span class="badge bg-info text-dark">Em andamento</span>
+                            {% elif c.situacao == 'AGUARDANDO' %}<span class="badge bg-warning text-dark">Aguardando aprovação</span>
+                            {% elif c.situacao == 'APROVADA' %}<span class="badge bg-success">Aprovada</span>
+                            {% elif c.situacao == 'FINALIZADA' %}<span class="badge bg-dark">Finalizada</span>
+                            {% elif c.situacao == 'CANCELADA' %}<span class="badge bg-danger">Cancelada</span>
+                            {% else %}<span class="badge bg-secondary">{{ c.get_situacao_display }}</span>
+                            {% endif %}
+                        </div>
+                        <!-- Responsável -->
+                        <div class="col-md-2 fw-semibold codigo-col" data-label="Responsável:">{{ c.responsavel.first_name }}</div>
+                        <!-- Data -->
+                        <div class="col-md-2 text-center codigo-col" data-label="Abertura:">{{ c.data_abertura|date:"d/m/Y H:i" }}</div>
+                        <!-- Itens -->
+                        <div class="col-md-1 text-center codigo-col" data-label="Itens:">{{ c.itens.count }}</div>
+                    </div>
+                </div>
+                <!-- Modal de cancelamento -->
+                {% if perms.conferencias.delete_conferenciaestoque %}
+                    {% if c.situacao == 'ABERTA' or c.situacao == 'EM_ANDAMENTO' %}
+                        <div class="modal fade" id="modal-cancelar-{{ c.pk }}" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content">
+                                    <div class="modal-header titulo-modal">
+                                        <h5 class="modal-title"><i class="fa-regular fa-circle-question"></i> Confirmação!</h5>
+                                    </div>
+                                    <div class="modal-body">
+                                        <p class="mb-1">Deseja realmente cancelar a conferência <strong>#{{ c.codigo }}</strong>?</p>
+                                        <small class="text-secondary">Estoque: {{ c.estoque.descricao }}</small>
+                                        <div class="alert alert-warning mt-3 mb-0 small">O histórico da conferência será preservado, mas ela não poderá continuar sendo contada.</div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <form method="POST" action="{% url 'del-conferencia' c.codigo %}">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-ban me-1"></i> Sim, cancelar</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Não</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% endif %}
+                {% endif %}
+                <!-- MODAL DE REVISÃO DA CONFERÊNCIA -->
+                <div class="modal fade" id="modalRevisaoConferencia" tabindex="-1" aria-labelledby="tituloModalRevisao" aria-hidden="true">
+                    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+                        <div class="modal-content border-0 shadow-lg rounded-4">
+                            <!-- CABEÇALHO -->
+                            <div class="modal-header bg-dark text-white px-4 py-3">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="bg-white bg-opacity-10 rounded-3 p-2"><i class="fas fa-clipboard-check fs-4"></i></div>
+                                    <div>
+                                        <h5 class="modal-title fw-bold mb-0" id="tituloModalRevisao">Revisão da conferência</h5>
+                                        <small class="text-white-50" id="revisaoSubtitulo">Análise antes da aprovação</small>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                            </div>
+                            <!-- CORPO -->
+                            <div class="modal-body p-2">
+                                <!-- LOADING -->
+                                <div id="loadingRevisaoConferencia" class="text-center py-5">
+                                    <div class="spinner-border text-dark" role="status"></div>
+                                    <div class="text-muted mt-3">Carregando revisão da conferência...</div>
+                                </div>
+                                <!-- ERRO -->
+                                <div id="erroRevisaoConferencia" class="alert alert-danger d-none"></div>
+                                <!-- CONTEÚDO -->
+                                <div id="conteudoRevisaoConferencia" class="d-none">
+                                    <!-- IDENTIFICAÇÃO -->
+                                    <div class="card border-1 bg-light rounded-3 mb-2">
+                                        <div class="card-body">
+                                            <div class="row g-3">
+                                                <div class="col-md-3">
+                                                    <div class="small text-secondary">Código</div>
+                                                    <div class="fw-bold fs-5" id="revisaoCodigo"></div>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <div class="small text-secondary">Tipo</div>
+                                                    <div class="fw-semibold" id="revisaoTipo"></div>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <div class="small text-secondary">Filial</div>
+                                                    <div class="fw-semibold" id="revisaoFilial"></div>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <div class="small text-secondary">Estoque</div>
+                                                    <div class="fw-semibold" id="revisaoEstoque"></div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="small text-secondary">Responsável</div>
+                                                    <div class="fw-semibold" id="revisaoResponsavel"></div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="small text-secondary">Abertura</div>
+                                                    <div class="fw-semibold" id="revisaoDataAbertura"></div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="small text-secondary">Finalização</div>
+                                                    <div class="fw-semibold" id="revisaoDataFinalizacao"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- INDICADORES -->
+                                    <div class="row g-0 mb-2">
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border rounded-3 h-100">
+                                                <div class="card-body">
+                                                    <div class="small text-secondary">Total de itens</div>
+                                                    <div class="fs-3 fw-bold" id="revisaoTotalItens">0</div>
+                                                    <div class="small text-muted">Produtos da conferência</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-warning rounded-3 h-100">
+                                                <div class="card-body">
+                                                    <div class="small text-secondary">Divergências</div>
+                                                    <div class="fs-3 fw-bold text-warning" id="revisaoTotalDivergencias">0</div>
+                                                    <div class="small text-muted">Itens com diferença</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-danger rounded-3 h-100">
+                                                <div class="card-body">
+                                                    <div class="small text-secondary">Não localizados</div>
+                                                    <div class="fs-3 fw-bold text-danger" id="revisaoTotalNaoLocalizados">0</div>
+                                                    <div class="small text-muted">Contagem igual a zero</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-success rounded-3 h-100">
+                                                <div class="card-body">
+                                                    <div class="small text-secondary">Sem divergência</div>
+                                                    <div class="fs-3 fw-bold text-success" id="revisaoTotalSemDivergencia">0</div>
+                                                    <div class="small text-muted">Saldos coincidentes</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-success h-100">
+                                                <div class="card-body py-3">
+                                                    <div class="small text-muted">Itens contados</div>
+                                                    <div class="fs-4 fw-bold text-success" id="revisaoTotalContados">0</div>
+                                                    <div class="small text-muted">Produtos conferidos</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-warning h-100">
+                                                <div class="card-body py-3">
+                                                    <div class="small text-muted">Itens pendentes</div>
+                                                    <div class="fs-4 fw-bold text-warning" id="revisaoTotalNaoContados">0</div>
+                                                    <div class="small text-muted">Produtos não contados</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between small mb-1 ms-3 me-3 mt-2">
+                                            <span>Progresso da contagem</span>
+                                            <strong id="revisaoPercentualContagem">0%</strong>
+                                        </div>
+                                        <div class="progress m-3" style="height: 20px;">
+                                            <div id="revisaoBarraContagem" class="progress-bar bg-success" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                                        </div>
+                                    </div>
+                                    <div id="alertaItensPendentes" class="alert alert-warning d-none mb-3">
+                                        <div class="d-flex align-items-start gap-2">
+                                            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                                            <div>
+                                                <strong>Conferência com itens pendentes</strong>
+                                                <div>
+                                                    Ainda existem <strong id="alertaQuantidadePendente">0</strong>
+                                                    produto(s) que não foram contados. Finalize a contagem desses itens antes de aprovar a conferência.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- RESUMO DAS DIFERENÇAS -->
+                                    <div class="card border-1 shadow-sm rounded-3 mb-2">
+                                        <div class="card-header bg-secondary py-3">
+                                            <h6 class="fw-bold mb-0"><i class="fas fa-chart-bar me-2 text-dark"></i> Resumo dos ajustes</h6>
+                                        </div>
+                                        <div class="card-body p-0">
+                                            <div class="row g-1">
+                                                <div class="col-md-4">
+                                                    <div class="p-3 bg-success bg-opacity-10 rounded-3">
+                                                        <div class="small text-success">Ajustes positivos</div>
+                                                        <div class="fs-4 fw-bold text-success" id="revisaoAjustesPositivos">0</div>
+                                                        <small class="text-muted">Aumento de saldo</small>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="p-3 bg-danger bg-opacity-10 rounded-3">
+                                                        <div class="small text-danger">Ajustes negativos</div>
+                                                        <div class="fs-4 fw-bold text-danger" id="revisaoAjustesNegativos">0</div>
+                                                        <small class="text-muted">Redução de saldo</small>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="p-3 bg-light rounded-3">
+                                                        <div class="small text-secondary">Saldo líquido</div>
+                                                        <div class="fs-4 fw-bold" id="revisaoSaldoLiquido">0</div>
+                                                        <small class="text-muted">Resultado total</small>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- RESUMO FINANCEIRO -->
+                                    <div class="card border-1 shadow-sm rounded-3 mb-2">
+                                        <div class="card-header bg-dark text-white py-3">
+                                            <h6 class="fw-bold mb-0"><i class="fas fa-dollar-sign me-2"></i> Resumo financeiro da conferência</h6>
+                                        </div>
+                                        <div class="card-body p-0">
+                                            <div class="row g-1">
+                                                <!-- CUSTO TOTAL CONFERIDO -->
+                                                <div class="col-12 col-md-6 col-xl-3">
+                                                    <div class="p-3 bg-light rounded-3 h-100">
+                                                        <div class="small text-secondary">Custo total conferido</div>
+                                                        <div class="fs-4 fw-bold text-dark" id="revisaoCustoConferido">R$ 0,00</div>
+                                                        <small class="text-muted">Valor do estoque contado</small>
+                                                    </div>
+                                                </div>
+                                                <!-- DIFERENÇAS POSITIVAS -->
+                                                <div class="col-12 col-md-6 col-xl-3">
+                                                    <div class="p-3 bg-success bg-opacity-10 rounded-3 h-100">
+                                                        <div class="small text-success">Custo das diferenças positivas</div>
+                                                        <div class="fs-4 fw-bold text-success" id="revisaoCustoDiferencasPositivas">R$ 0,00</div>
+                                                        <small class="text-muted">Valor dos excedentes</small>
+                                                    </div>
+                                                </div>
+                                                <!-- DIFERENÇAS NEGATIVAS -->
+                                                <div class="col-12 col-md-6 col-xl-3">
+                                                    <div class="p-3 bg-danger bg-opacity-10 rounded-3 h-100">
+                                                        <div class="small text-danger">Custo das diferenças negativas</div>
+                                                        <div class="fs-4 fw-bold text-danger" id="revisaoCustoDiferencasNegativas">R$ 0,00</div>
+                                                        <small class="text-muted">Valor das faltas</small>
+                                                    </div>
+                                                </div>
+                                                <!-- DIFERENÇA LÍQUIDA -->
+                                                <div class="col-12 col-md-6 col-xl-3">
+                                                    <div class="p-3 border rounded-3 h-100">
+                                                        <div class="small text-secondary">Custo líquido da diferença</div>
+                                                        <div class="fs-4 fw-bold" id="revisaoCustoDiferencaLiquida">R$ 0,00</div>
+                                                        <small class="text-muted">Excedentes menos faltas</small>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- OBSERVAÇÃO DA CONFERÊNCIA -->
+                                    <div id="revisaoObservacaoContainer" class="card border-0 bg-light mb-4">
+                                        <div class="card-body">
+                                            <div class="small text-secondary fw-semibold mb-1">Observação da conferência</div>
+                                            <div id="revisaoObservacao" class="text-dark"></div>
+                                        </div>
+                                    </div>
+                                    <!-- FILTROS DA TABELA -->
+                                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+                                        <div>
+                                            <h6 class="fw-bold mb-1">Produtos conferidos</h6>
+                                            <small class="text-muted">Revise os saldos e as diferenças antes de aprovar.</small>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <input type="text" id="pesquisaProdutoRevisao" class="form-control form-control-sm" placeholder="Buscar produto..." style="min-width: 180px;">
+                                            <select id="filtroDivergenciaRevisao" class="form-select form-select-sm" style="min-width: 160px;">
+                                                <option value="TODOS">Todos os itens</option>
+                                                <option value="DIVERGENTES">Com divergência</option>
+                                                <option value="SEM">Sem divergência</option>
+                                                <option value="NAO_LOCALIZADOS">Não localizados</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <!-- TABELA -->
+                                    <div class="table-responsive border rounded-3">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th style="min-width: 250px;">Produto</th>
+                                                    <th class="text-center">Sistema</th>
+                                                    <th class="text-center">Contado</th>
+                                                    <th class="text-center">Diferença</th>
+                                                    <th class="text-end">Custo unitário</th>
+                                                    <th class="text-end">Custo da diferença</th>
+                                                    <th class="text-center">Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="tabelaItensRevisao"></tbody>
+                                        </table>
+                                    </div>
+                                    <div id="revisaoTabelaVazia" class="text-center py-4 text-muted d-none">Nenhum produto encontrado com este filtro.</div>
+                                    <!-- ALERTA -->
+                                    <div class="alert alert-warning border-0 mt-2 mb-0">
+                                        <div class="d-flex gap-3">
+                                            <i class="fas fa-exclamation-triangle fs-5 mt-1"></i>
+                                            <div>
+                                                <div class="fw-bold mb-1">Atenção antes de aprovar</div>
+                                                <div class="small">
+                                                    A aprovação registrará os ajustes de estoque referentes às divergências desta conferência.
+                                                    Esta operação será registrada no histórico de movimentações e não poderá ser repetida.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- FOOTER -->
+                            <div class="modal-footer bg-light px-4 py-3">
+                                <button type="button" class="btn btn-outline-danger" id="btnImprimirConferencia"><i class="bi bi-file-earmark-pdf me-1"></i> Gerar PDF</button>
+                                <button type="button" class="btn btn-success btn-sm px-4" id="btnAprovarConferencia" disabled>
+                                    <i class="fas fa-check-circle me-1"></i> Aprovar conferência
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="fas fa-times me-1"></i> Fechar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>              
+                <div class="modal fade" id="modalVisualizarConferencia" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+                        <div class="modal-content border-0 shadow-lg rounded-4">
+                            <div class="modal-header bg-dark text-white px-4 py-3">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="bg-white bg-opacity-10 rounded-3 p-2"><i class="fas fa-clipboard-check fs-4"></i></div>
+                                    <div>
+                                        <h5 class="modal-title fw-bold mb-0">Conferência de estoque</h5>
+                                        <small class="text-white-50" id="visualizarCodigo"></small>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                            </div>
+
+                            <div class="modal-body p-2">
+                                <div id="loadingConferencia" class="text-center py-5">
+                                    <div class="spinner-border text-dark" role="status"></div>
+                                    <p class="text-muted mt-3 mb-0">Carregando informações...</p>
+                                </div>
+
+                                <div id="erroConferencia" class="alert alert-danger d-none mb-0"></div>
+
+                                <div id="conteudoConferencia" class="d-none">
+                                    <!-- IDENTIFICAÇÃO -->
+                                    <div class="card border-1 bg-light rounded-3 mb-2">
+                                        <div class="card-body">
+                                            <div class="row g-3">
+                                                <div class="col-md-3"><div class="small text-secondary">Código</div><div class="fw-bold fs-5" id="visCodigo"></div></div>
+                                                <div class="col-md-3"><div class="small text-secondary">Tipo</div><div class="fw-semibold" id="visTipo"></div></div>
+                                                <div class="col-md-3"><div class="small text-secondary">Filial</div><div class="fw-semibold" id="visFilial"></div></div>
+                                                <div class="col-md-3"><div class="small text-secondary">Estoque</div><div class="fw-semibold" id="visEstoque"></div></div>
+                                                <div class="col-md-3"><div class="small text-secondary">Situação</div><div class="fw-semibold" id="visSituacao"></div></div>
+                                                <div class="col-md-3"><div class="small text-secondary">Responsável</div><div class="fw-semibold" id="visResponsavel"></div></div>
+                                                <div class="col-md-3"><div class="small text-secondary">Abertura</div><div class="fw-semibold" id="visDataAbertura"></div></div>
+                                                <div class="col-md-3"><div class="small text-secondary">Finalização</div><div class="fw-semibold" id="visDataFinalizacao"></div></div>
+                                                <div class="col-md-3"><div class="small text-secondary">Aprovação</div><div class="fw-semibold" id="visDataAprovacao"></div></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- INDICADORES -->
+                                    <div class="row g-0 mb-2">
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border rounded-3 h-100"><div class="card-body">
+                                                <div class="small text-secondary">Total de itens</div>
+                                                <div class="fs-3 fw-bold" id="visTotalItens">0</div>
+                                                <div class="small text-muted">Produtos da conferência</div>
+                                            </div></div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-warning rounded-3 h-100"><div class="card-body">
+                                                <div class="small text-secondary">Divergências</div>
+                                                <div class="fs-3 fw-bold text-warning" id="visTotalDivergencias">0</div>
+                                                <div class="small text-muted">Itens com diferença</div>
+                                            </div></div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-danger rounded-3 h-100"><div class="card-body">
+                                                <div class="small text-secondary">Não localizados</div>
+                                                <div class="fs-3 fw-bold text-danger" id="visTotalNaoLocalizados">0</div>
+                                                <div class="small text-muted">Contagem igual a zero</div>
+                                            </div></div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-success rounded-3 h-100"><div class="card-body">
+                                                <div class="small text-secondary">Sem divergência</div>
+                                                <div class="fs-3 fw-bold text-success" id="visTotalSemDivergencia">0</div>
+                                                <div class="small text-muted">Saldos coincidentes</div>
+                                            </div></div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-success h-100"><div class="card-body py-3">
+                                                <div class="small text-muted">Itens contados</div>
+                                                <div class="fs-4 fw-bold text-success" id="visTotalContados">0</div>
+                                                <div class="small text-muted">Produtos conferidos</div>
+                                            </div></div>
+                                        </div>
+                                        <div class="col-6 col-lg-2">
+                                            <div class="card border-warning h-100"><div class="card-body py-3">
+                                                <div class="small text-muted">Itens pendentes</div>
+                                                <div class="fs-4 fw-bold text-warning" id="visTotalNaoContados">0</div>
+                                                <div class="small text-muted">Produtos não contados</div>
+                                            </div></div>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between small mb-1 ms-3 me-3 mt-2">
+                                            <span>Progresso da contagem</span>
+                                            <strong id="visPercentualContagem">0%</strong>
+                                        </div>
+                                        <div class="progress m-3" style="height: 20px;">
+                                            <div id="visBarraContagem" class="progress-bar bg-success" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- RESUMO DOS AJUSTES -->
+                                    <div class="card border-1 shadow-sm rounded-3 mb-2">
+                                        <div class="card-header bg-secondary py-3">
+                                            <h6 class="fw-bold mb-0"><i class="fas fa-chart-bar me-2 text-dark"></i> Resumo dos ajustes</h6>
+                                        </div>
+                                        <div class="card-body p-0">
+                                            <div class="row g-1">
+                                                <div class="col-md-4"><div class="p-3 bg-success bg-opacity-10 rounded-3">
+                                                    <div class="small text-success">Ajustes positivos</div>
+                                                    <div class="fs-4 fw-bold text-success" id="visAjustesPositivos">0</div>
+                                                    <small class="text-muted">Aumento de saldo</small>
+                                                </div></div>
+                                                <div class="col-md-4"><div class="p-3 bg-danger bg-opacity-10 rounded-3">
+                                                    <div class="small text-danger">Ajustes negativos</div>
+                                                    <div class="fs-4 fw-bold text-danger" id="visAjustesNegativos">0</div>
+                                                    <small class="text-muted">Redução de saldo</small>
+                                                </div></div>
+                                                <div class="col-md-4"><div class="p-3 bg-light rounded-3">
+                                                    <div class="small text-secondary">Saldo líquido</div>
+                                                    <div class="fs-4 fw-bold" id="visSaldoLiquido">0</div>
+                                                    <small class="text-muted">Resultado total</small>
+                                                </div></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- RESUMO FINANCEIRO -->
+                                    <div class="card border-1 shadow-sm rounded-3 mb-2">
+                                        <div class="card-header bg-dark text-white py-3">
+                                            <h6 class="fw-bold mb-0"><i class="fas fa-dollar-sign me-2"></i> Resumo financeiro da conferência</h6>
+                                        </div>
+                                        <div class="card-body p-0">
+                                            <div class="row g-1">
+                                                <div class="col-12 col-md-6 col-xl-3"><div class="p-3 bg-light rounded-3 h-100">
+                                                    <div class="small text-secondary">Custo total conferido</div>
+                                                    <div class="fs-4 fw-bold text-dark" id="visCustoConferido">R$ 0,00</div>
+                                                    <small class="text-muted">Valor do estoque contado</small>
+                                                </div></div>
+                                                <div class="col-12 col-md-6 col-xl-3"><div class="p-3 bg-success bg-opacity-10 rounded-3 h-100">
+                                                    <div class="small text-success">Custo das diferenças positivas</div>
+                                                    <div class="fs-4 fw-bold text-success" id="visCustoDiferencasPositivas">R$ 0,00</div>
+                                                    <small class="text-muted">Valor dos excedentes</small>
+                                                </div></div>
+                                                <div class="col-12 col-md-6 col-xl-3"><div class="p-3 bg-danger bg-opacity-10 rounded-3 h-100">
+                                                    <div class="small text-danger">Custo das diferenças negativas</div>
+                                                    <div class="fs-4 fw-bold text-danger" id="visCustoDiferencasNegativas">R$ 0,00</div>
+                                                    <small class="text-muted">Valor das faltas</small>
+                                                </div></div>
+                                                <div class="col-12 col-md-6 col-xl-3"><div class="p-3 border rounded-3 h-100">
+                                                    <div class="small text-secondary">Custo líquido da diferença</div>
+                                                    <div class="fs-4 fw-bold" id="visCustoDiferencaLiquida">R$ 0,00</div>
+                                                    <small class="text-muted">Excedentes menos faltas</small>
+                                                </div></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- OBSERVAÇÃO -->
+                                    <div id="visObservacaoContainer" class="card border-0 bg-light mb-4">
+                                        <div class="card-body">
+                                            <div class="small text-secondary fw-semibold mb-1">Observação da conferência</div>
+                                            <div id="visObservacao" class="text-dark"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- FILTROS -->
+                                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+                                        <div>
+                                            <h6 class="fw-bold mb-1">Produtos conferidos</h6>
+                                            <small class="text-muted">Saldos e diferenças da conferência.</small>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <input type="text" id="visPesquisaProduto" class="form-control form-control-sm" placeholder="Buscar produto..." style="min-width: 180px;">
+                                            <select id="visFiltroDivergencia" class="form-select form-select-sm" style="min-width: 160px;">
+                                                <option value="TODOS">Todos os itens</option>
+                                                <option value="DIVERGENTES">Com divergência</option>
+                                                <option value="SEM">Sem divergência</option>
+                                                <option value="NAO_LOCALIZADOS">Não localizados</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <!-- TABELA -->
+                                    <div class="table-responsive border rounded-3">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th style="min-width: 250px;">Produto</th>
+                                                    <th class="text-center">Sistema</th>
+                                                    <th class="text-center">Contado</th>
+                                                    <th class="text-center">Diferença</th>
+                                                    <th class="text-end">Custo unitário</th>
+                                                    <th class="text-end">Custo da diferença</th>
+                                                    <th class="text-center">Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="visTabelaItens"></tbody>
+                                        </table>
+                                    </div>
+                                    <div id="visTabelaVazia" class="text-center py-4 text-muted d-none">Nenhum produto encontrado com este filtro.</div>
+                                </div>
+                            </div>
+
+                            <div class="modal-footer bg-light px-4 py-3">
+                                <button type="button" class="btn btn-outline-danger" id="btnImprimirVisualizacao"><i class="bi bi-file-earmark-pdf me-1"></i> Gerar PDF</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="fas fa-times me-1"></i> Fechar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <div class="list-group-item text-center py-4 text-muted">
+                    <i class="fas fa-clipboard-list fs-2 d-block mb-3 opacity-50"></i> Nenhuma conferência encontrada.
+                </div>
+            {% endfor %}
+        </div>
+        <!-- Rodapé -->
+        <div class="card-footer bg-white border-top p-2">
+            <div class="row align-items-center">
+                <div class="col-md-4 mt-1 text-center text-md-start">
+                    <ul class="list-group list-group-horizontal-sm">
+                        <li class="list-group-item">Total de conferências: <span class="badge bg-secondary ms-1">{{ conferencias|length }}</span></li>
+                    </ul>
+                </div>
+                <div class="col-md-4 mt-1 d-flex justify-content-center">
+                    {% if conferencias.paginator.num_pages > 1 %}
+                        <nav aria-label="Navegação de páginas">
+                            <ul class="pagination pagination-sm m-0 gap-1 border-0">
+                                {% if conferencias.has_previous %}
+                                    <li class="page-item"><a class="page-link text-dark" href="?page={{ conferencias.previous_page_number }}&{{ request.GET.urlencode }}">Anterior</a></li>
+                                {% endif %}
+                                <li class="page-item active"><span class="page-link bg-dark border-dark">{{ conferencias.number }} / {{ conferencias.paginator.num_pages }}</span></li>
+                                {% if conferencias.has_next %}
+                                    <li class="page-item"><a class="page-link text-dark" href="?page={{ conferencias.next_page_number }}&{{ request.GET.urlencode }}">Próxima</a></li>
+                                {% endif %}
+                            </ul>
+                        </nav>
+                    {% endif %}
+                </div>
+                <div class="col-md-4 mt-1 text-center text-md-end">
+                    {% if perms.conferencias.add_conferenciaestoque %}
+                        <a href="{% url 'abrir_conferencia' %}" class="btn btn-primary btn-sm px-3 shadow-sm fw-semibold"><i class="fas fa-plus me-1"></i>Novo</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

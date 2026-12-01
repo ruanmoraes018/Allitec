@@ -1,0 +1,431 @@
+
+{% extends 'base.html' %}
+{% load static %}
+{% load crispy_forms_tags %}
+
+{% block title %}Nova Conferência{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid bg-white">
+
+    <nav style="--bs-breadcrumb-divider: '>';" aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item">
+                <a href="{% url 'inicio' %}" id="item-naveg">Principal</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{% url 'lista-conferencias' %}" id="item-naveg">Conferências</a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                Adicionar
+            </li>
+        </ol>
+    </nav>
+
+    <div class="formularios">
+
+        <form method="POST" id="formConferencia">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="card">
+
+                <div class="card-header">
+                    <span>
+                        ABERTURA DE CONFERÊNCIA DE ESTOQUE
+                    </span>
+                </div>
+
+                <div class="card-body">
+
+                    <div class="form-modern">
+
+                        <!-- DADOS DA CONFERÊNCIA -->
+                        <div class="form-section">
+
+                            <div class="form-section-title">
+
+                                <div class="form-section-icon">
+                                    <i class="fa-solid fa-clipboard-check"></i>
+                                </div>
+
+                                <div>
+                                    <h6>Dados da Conferência</h6>
+                                    <small>
+                                        Configure as informações principais do inventário
+                                    </small>
+                                </div>
+
+                            </div>
+
+                            <div class="row g-1">
+
+                                <div class="col-md-4">
+                                    {{ form.filial|as_crispy_field }}
+                                </div>
+
+                                <div class="col-md-4">
+
+                                    <label class="form-label">
+                                        Estoque<span class="asteriskField">*</span>
+                                    </label>
+
+                                    <select
+                                        name="estoque"
+                                        id="id_estoque"
+                                        class="form-select form-select-sm border-dark-subtle"
+                                    >
+
+                                        <option value="">
+                                            Selecione o estoque
+                                        </option>
+
+                                        {% for e in form.estoques_empresa %}
+                                            <option
+                                                value="{{ e.codigo }}"
+                                                data-filial="{{ e.filial.codigo }}"
+                                                {% if form.data.estoque == e.codigo|stringformat:"s" %}
+                                                    selected
+                                                {% endif %}
+                                            >
+                                                {{ e.descricao|upper }}
+                                            </option>
+                                        {% endfor %}
+
+                                    </select>
+
+                                    {% for error in form.estoque.errors %}
+                                        <div class="text-danger small mt-1">
+                                            {{ error }}
+                                        </div>
+                                    {% endfor %}
+
+                                </div>
+
+                                <div class="col-md-4">
+                                    {{ form.tipo|as_crispy_field }}
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                                                
+                        <!-- GRUPOS DE PRODUTOS -->
+                        <div class="form-section" id="areaGrupos" style="display:none;">
+
+                            <div class="form-section-title">
+
+                                <div class="form-section-icon">
+                                    <i class="fa-solid fa-layer-group"></i>
+                                </div>
+
+                                <div>
+                                    <h6>Grupos de Produtos</h6>
+                                    <small>
+                                        Defina quais grupos participarão da conferência
+                                    </small>
+                                </div>
+
+                            </div>
+
+                            <div class="row g-1">
+
+                                <div class="col-md-12">
+                                    {{ form.grupos|as_crispy_field }}
+                                </div>
+
+                            </div>
+
+                            <div class="alert alert-light border mt-2 mb-0">
+                                <i class="fa-solid fa-circle-info me-2 text-primary"></i>
+                                Todos os produtos pertencentes aos grupos selecionados
+                                serão incluídos automaticamente na conferência.
+                            </div>
+
+                        </div>
+
+
+                        <!-- OBSERVAÇÕES -->
+                        <div class="form-section">
+
+                            <div class="form-section-title">
+
+                                <div class="form-section-icon">
+                                    <i class="fa-solid fa-note-sticky"></i>
+                                </div>
+
+                                <div>
+                                    <h6>Observações</h6>
+                                    <small>
+                                        Informações adicionais sobre o inventário
+                                    </small>
+                                </div>
+
+                            </div>
+
+                            <div class="row g-1">
+
+                                <div class="col-md-12">
+                                    {{ form.observacao|as_crispy_field }}
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <!-- AVISO -->
+                    <div class="alert alert-info rounded-3 mt-3 mb-0">
+
+                        <div class="d-flex align-items-start gap-2">
+
+                            <i class="fa-solid fa-circle-info mt-1"></i>
+
+                            <div>
+                                <strong>Importante!</strong>
+
+                                <div class="small mt-1">
+                                    Ao abrir a conferência, os produtos e seus saldos
+                                    de referência serão registrados. O inventário poderá
+                                    ser realizado com a loja em funcionamento.
+                                </div>
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+                <div class="card-footer">
+                    <div class="base_botao">
+                        <button
+                            type="button"
+                            class="btn btn-success botoes"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalConfirmarConferencia"
+                            id="openModalBtn"
+                        >
+                            <i class="fa-solid fa-clipboard-check me-1"></i>
+                            Abrir
+                        </button>
+                        <a
+                            href="{% url 'lista-conferencias' %}"
+                            class="btn btn-secondary botoes"
+                            style="margin-right: 10px;"
+                        >
+                            Voltar
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </form>
+
+        <!-- MODAL DE CONFIRMAÇÃO -->
+        <div
+            class="modal fade"
+            id="modalConfirmarConferencia"
+            data-bs-backdrop="static"
+            data-bs-keyboard="false"
+            tabindex="-1"
+            aria-labelledby="modalConfirmarConferenciaLabel"
+            aria-hidden="true"
+        >
+            <div class="modal-dialog modal-dialog-centered">
+
+                <div class="modal-content">
+
+                    <div class="modal-header titulo-modal">
+
+                        <h5 class="modal-title" id="modalConfirmarConferenciaLabel">
+                            <i class="fa-regular fa-circle-question"></i>
+                            Confirmação!
+                        </h5>
+
+                    </div>
+
+                    <div class="modal-body">
+
+                        <p class="mb-2">
+                            Você confirma a abertura da conferência de estoque?
+                        </p>
+
+                        <small class="text-muted">
+                            Após a confirmação, os produtos e seus saldos de referência
+                            serão registrados para iniciar a contagem.
+                        </small>
+
+                    </div>
+
+                    <div class="modal-footer">
+
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            id="confirmarAbertura"
+                        >
+                            <u>S</u>im
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-bs-dismiss="modal"
+                            id="btnRecusa"
+                        >
+                            <u>N</u>ão
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+
+document.addEventListener('DOMContentLoaded', function () {
+
+    const form = document.getElementById('formConferencia');
+
+    const filial = document.getElementById('id_filial');
+    const estoque = document.getElementById('id_estoque');
+    const tipo = document.getElementById('id_tipo');
+    const areaGrupos = document.getElementById('areaGrupos');
+
+    const botaoAbrir = document.getElementById('btnAbrir');
+    const btnConfirmar = document.getElementById('confirmarAbertura');
+
+    const modalConfirmacaoEl = document.getElementById(
+        'modalConfirmarConferencia'
+    );
+
+    const modalConfirmacao = bootstrap.Modal.getOrCreateInstance(
+        modalConfirmacaoEl
+    );
+
+    function filtrarEstoques() {
+
+        const filialSelecionada = filial.value;
+
+        Array.from(estoque.options).forEach(function (option) {
+
+            if (!option.value) {
+                option.hidden = false;
+                return;
+            }
+
+            option.hidden =
+                option.dataset.filial !== filialSelecionada;
+
+        });
+
+        if (
+            estoque.selectedOptions.length &&
+            estoque.selectedOptions[0].hidden
+        ) {
+            estoque.value = '';
+        }
+    }
+
+    function controlarGrupos() {
+
+        const parcial = tipo.value === 'PARCIAL';
+
+        areaGrupos.style.display = parcial ? 'block' : 'none';
+    }
+
+    // Select2 Multiple
+    if (typeof $ !== 'undefined' && $.fn.select2) {
+
+        const campoGrupos = $('#id_grupos');
+
+        if (!campoGrupos.hasClass('select2-hidden-accessible')) {
+
+            campoGrupos.select2({
+                width: '100%',
+                placeholder: 'Selecione os grupos de produtos...',
+                closeOnSelect: false,
+                allowClear: true
+            });
+        }
+    }
+
+    // Eventos dos campos
+    filial.addEventListener('change', filtrarEstoques);
+    tipo.addEventListener('change', controlarGrupos);
+
+    // Abre a confirmação e depois envia.
+    btnConfirmar.addEventListener('click', function () {
+
+        // Valida antes de confirmar.
+        if (!form.checkValidity()) {
+
+            modalConfirmacao.hide();
+
+            form.reportValidity();
+
+            return;
+        }
+
+        btnConfirmar.disabled = true;
+
+        btnConfirmar.innerHTML = `
+            <span class="spinner-border spinner-border-sm me-2"></span>
+            Aguarde...
+        `;
+
+        // Fecha o modal de confirmação.
+        modalConfirmacao.hide();
+
+        // Exibe o loading existente no base.html, se disponível.
+        const loadingEl = document.getElementById('loadingModal');
+
+        if (loadingEl) {
+
+            const loadingModal = bootstrap.Modal.getOrCreateInstance(
+                loadingEl
+            );
+
+            loadingModal.show();
+        }
+
+        // Envia o formulário.
+        form.requestSubmit();
+
+    });
+
+    // Proteção contra envio duplicado.
+    form.addEventListener('submit', function (event) {
+
+        if (!form.checkValidity()) {
+            event.preventDefault();
+            return;
+        }
+
+        botaoAbrir.disabled = true;
+
+    });
+
+    filtrarEstoques();
+    controlarGrupos();
+
+});
+
+
+</script>
+
+{% endblock %}

@@ -12,10 +12,10 @@ from decimal import ROUND_DOWN
 
 def buscar_produto(codigo, empresa):
     codigo = str(codigo).strip()
-    cod_sec = CodigoProduto.objects.filter(codigo=codigo, vinc_emp=empresa).select_related('produto').first()
+    cod_sec = CodigoProduto.objects.filter(codigo=codigo, empresa=empresa).select_related('produto').first()
     if cod_sec:
         return cod_sec.produto
-    try: return Produto.objects.get(codigo=int(codigo), vinc_emp=empresa)
+    try: return Produto.objects.get(codigo=int(codigo), empresa=empresa)
     except (ValueError, Produto.DoesNotExist): raise Produto.DoesNotExist("Produto não encontrado")
 
 
@@ -53,7 +53,7 @@ def criar_devolucao_caixa(*,caixa,pedido,pedido_original,cliente=None,tipo,total
         raise ValueError('Pedido de origem não informado para a devolução.')
     if not itens:
         raise ValueError('Nenhum item de devolução foi informado.')
-    empresa = caixa.vinc_emp
+    empresa = caixa.empresa
     filial = caixa.vinc_fil
     usuario = caixa.usuario
     # Valida todos os itens antes de criar o cabeçalho.
@@ -74,8 +74,8 @@ def criar_devolucao_caixa(*,caixa,pedido,pedido_original,cliente=None,tipo,total
         raise ValueError('O total da devolução deve ser maior que zero.')
     # Gera o código sequencial por empresa com proteção
     # contra concorrência.
-    ultimo_codigo = (PedidoDevolucao.objects.select_for_update().filter(vinc_emp=empresa).aggregate(models.Max('codigo'))['codigo__max'] or 0)
-    devolucao = PedidoDevolucao.objects.create(codigo=ultimo_codigo + 1,vinc_emp=empresa,vinc_fil=filial,pedido=pedido_original,cliente=cliente or pedido_original.cli,usuario=usuario,
+    ultimo_codigo = (PedidoDevolucao.objects.select_for_update().filter(empresa=empresa).aggregate(models.Max('codigo'))['codigo__max'] or 0)
+    devolucao = PedidoDevolucao.objects.create(codigo=ultimo_codigo + 1,empresa=empresa,vinc_fil=filial,pedido=pedido_original,cliente=cliente or pedido_original.cli,usuario=usuario,
         tipo=tipo,total=total,observacao=(f'Troca efetuada no Caixa. Pedido atual: {pedido.codigo}'),
     )
     # Cria as linhas vinculadas ao pedido original.
@@ -87,7 +87,7 @@ def criar_devolucao_caixa(*,caixa,pedido,pedido_original,cliente=None,tipo,total
 
 def processar_pagamentos_caixa(*,pedido,caixa,pagamentos,):
     from lancpdvs.models import CaixaMovimento
-    empresa = caixa.vinc_emp
+    empresa = caixa.empresa
     usuario = caixa.usuario
     total_pago = Decimal('0.00')
     movimentos = []
@@ -97,7 +97,7 @@ def processar_pagamentos_caixa(*,pedido,caixa,pagamentos,):
         forma_id = pg.get('forma_id')
         if not forma_id:
             raise ValueError('Forma de pagamento não informada.')
-        forma = (FormaPgto.objects.filter(codigo=forma_id,vinc_emp=empresa,).first())
+        forma = (FormaPgto.objects.filter(codigo=forma_id,empresa=empresa,).first())
         if not forma:
             raise ValueError(f'Forma de pagamento {forma_id} não encontrada.')
         try:
@@ -114,7 +114,7 @@ def processar_pagamentos_caixa(*,pedido,caixa,pagamentos,):
         # Pagamento só existe quando há gateway.
         if gateway and gateway not in ('nenhum', 'none'):
             content_type = ContentType.objects.get_for_model(pedido)
-            pagamento = Pagamento.objects.create(vinc_emp=empresa,content_type=content_type,object_id=pedido.id,forma_pgto=forma,gateway=gateway,valor=valor,status='pendente',)
+            pagamento = Pagamento.objects.create(empresa=empresa,content_type=content_type,object_id=pedido.id,forma_pgto=forma,gateway=gateway,valor=valor,status='pendente',)
             pagamentos_gateway.append(pagamento)
         movimentos.append(CaixaMovimento(caixa=caixa,pedido=pedido,tipo='Entrada',categoria='Venda',forma_pagamento=forma,valor=valor,descricao=f'Pedido/Troca {pedido.codigo}',
             usuario=usuario,)
@@ -131,14 +131,14 @@ def criar_contas_receber_caixa(*, pedido, caixa, cliente, contas_prazo):
         return
     if not cliente:
         raise ValueError('Cliente é obrigatório para venda a prazo.')
-    empresa = caixa.vinc_emp
+    empresa = caixa.empresa
     base = pedido.dt_fat.date()
-    ultimo = (ContaReceber.objects.select_for_update().filter(vinc_emp=empresa)
+    ultimo = (ContaReceber.objects.select_for_update().filter(empresa=empresa)
               .aggregate(m=models.Max('codigo'))['m'] or 0)
     for c in contas_prazo:
         for i, valor in enumerate(dividir_valor(c['valor'], c['parcelas']), start=1):
             ultimo += 1
-            ContaReceber.objects.create(codigo=ultimo, vinc_emp=empresa, vinc_fil=caixa.vinc_fil, cliente=cliente,pedido=pedido,num_conta=f"{pedido.codigo}/{c['parcelas']:02d}-{i}",
+            ContaReceber.objects.create(codigo=ultimo, empresa=empresa, vinc_fil=caixa.vinc_fil, cliente=cliente,pedido=pedido,num_conta=f"{pedido.codigo}/{c['parcelas']:02d}-{i}",
                 valor=valor,data_emissao=base,data_vencimento=base + timedelta(days=c['dias'] * i),situacao='Aberta',
             )
 
@@ -149,7 +149,7 @@ def criar_credito_cliente(*,caixa,total_venda,cliente=None,pedido=None,pedido_or
         raise ValueError('Total da venda inválido.')
     if total_venda >= 0:
         return None
-    empresa = caixa.vinc_emp
+    empresa = caixa.empresa
     filial = caixa.vinc_fil
     usuario = caixa.usuario
     cliente_credito = (cliente or (pedido_original.cli if pedido_original else pedido.cli if pedido else None))
@@ -157,9 +157,9 @@ def criar_credito_cliente(*,caixa,total_venda,cliente=None,pedido=None,pedido_or
         raise ValueError('Não foi possível criar o crédito: cliente não informado.')
     pedido_origem = pedido_original or pedido
     # Código sequencial por empresa.
-    ultimo_codigo = (CreditoCliente.objects.select_for_update().filter(vinc_emp=empresa).aggregate(max_codigo=models.Max('codigo')).get('max_codigo')or 0)
+    ultimo_codigo = (CreditoCliente.objects.select_for_update().filter(empresa=empresa).aggregate(max_codigo=models.Max('codigo')).get('max_codigo')or 0)
     valor_credito = abs(total_venda)
-    credito = CreditoCliente.objects.create(codigo=ultimo_codigo + 1,vinc_emp=empresa,vinc_fil=filial,cliente=cliente_credito,pedido_origem=pedido_origem,usuario=usuario,
+    credito = CreditoCliente.objects.create(codigo=ultimo_codigo + 1,empresa=empresa,vinc_fil=filial,cliente=cliente_credito,pedido_origem=pedido_origem,usuario=usuario,
         valor=valor_credito,saldo=valor_credito,situacao='Aberto',observacao=('Crédito gerado através de venda no caixa.'),
     )
     return credito
@@ -174,7 +174,7 @@ def processar_itens_caixa(*,itens,pedido,):
         if not codigo_prod:
             raise ValueError('Produto não informado.')
         try:
-            produto = buscar_produto(codigo_prod,pedido.vinc_emp,)
+            produto = buscar_produto(codigo_prod,pedido.empresa,)
         except Produto.DoesNotExist:
             raise ValueError(f'Produto {codigo_prod} não encontrado.')
         try:

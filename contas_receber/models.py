@@ -6,7 +6,7 @@ from django.db import transaction
 
 class ContaReceber(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey('filiais.Filial', on_delete=models.SET_NULL, null=True)
     SITUACAO = [('Aberta', 'Aberta'), ('Paga', 'Paga')]
     # Origem
@@ -56,12 +56,12 @@ class ContaReceber(models.Model):
             ("baixar_cr", "Pode realizar baixa em contas à pagar"),
             ("estornar_cr", "Pode realizar estorno em contas à pagar"),
         ]
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_conta_receber_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_conta_receber_empresa')]
     def save(self, *args, **kwargs):
         self.num_conta = self.num_conta.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (ContaReceber.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (ContaReceber.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -106,7 +106,7 @@ class ContaReceber(models.Model):
         total_titulo = self.valor + juros + multa - desconto
         total_pago = Decimal("0.00")
         for pagamento in pagamentos:
-            ContaReceberBaixaForma.objects.create(vinc_emp=self.vinc_emp, conta_receber=self,
+            ContaReceberBaixaForma.objects.create(empresa=self.empresa, conta_receber=self,
                 forma_pgto=pagamento["forma_pgto"], valor=pagamento["valor"]
             )
             total_pago += pagamento["valor"]
@@ -114,7 +114,7 @@ class ContaReceber(models.Model):
         self.data_pagamento = timezone.now().date()
         saldo = total_titulo - total_pago
         if saldo > Decimal("0.00"):
-            ContaReceber.objects.create(vinc_emp=self.vinc_emp, vinc_fil=self.vinc_fil, orcamento=self.orcamento, pedido=self.pedido, cliente=self.cliente, forma_pgto=None,
+            ContaReceber.objects.create(empresa=self.empresa, vinc_fil=self.vinc_fil, orcamento=self.orcamento, pedido=self.pedido, cliente=self.cliente, forma_pgto=None,
                 num_conta=self.num_conta, titulo_origem=self, tipo="Remanescente", tp_juros=self.tp_juros, tp_multa=self.tp_multa, valor=saldo, valor_pago=Decimal("0.00"),
                 juros=self.juros, multa=self.multa, desconto=Decimal("0.00"), data_emissao=self.data_emissao, data_vencimento=self.data_vencimento, situacao="Aberta",
                 obs_internas=f"Saldo remanescente do título {self.num_conta}"
@@ -152,7 +152,7 @@ class ContaReceber(models.Model):
         return self
 
 class ContaReceberBaixaForma(models.Model):
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     conta_receber = models.ForeignKey(ContaReceber, on_delete=models.CASCADE, related_name='formas_baixa')
     forma_pgto = models.ForeignKey('formas_pgto.FormaPgto', on_delete=models.PROTECT)
     valor = models.DecimalField(max_digits=12, decimal_places=2)

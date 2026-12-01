@@ -27,12 +27,12 @@ class FornecedorForm(forms.ModelForm):
         # Captura e remove a empresa dos kwargs de forma segura
         self.empresa = kwargs.pop('empresa', None)
         super().__init__(*args, **kwargs)
-        if not self.empresa and self.instance and self.instance.pk and self.instance.vinc_emp:
-            self.empresa = self.instance.vinc_emp
+        if not self.empresa and self.instance and self.instance.pk and self.instance.empresa:
+            self.empresa = self.instance.empresa
         if self.empresa:
-            bairros = Bairro.objects.filter(vinc_emp=self.empresa)
-            cidades = Cidade.objects.filter(vinc_emp=self.empresa)
-            estados = Estado.objects.filter(vinc_emp=self.empresa)
+            bairros = Bairro.objects.filter(empresa=self.empresa)
+            cidades = Cidade.objects.filter(empresa=self.empresa)
+            estados = Estado.objects.filter(empresa=self.empresa)
             self.fields['bairro'].choices = [('', 'Escolha uma opção')] + [(str(b.codigo), b.nome_bairro.upper()) for b in bairros]
             self.fields['cidade'].choices = [('', 'Escolha uma opção')] + [(str(c.codigo), c.nome_cidade.upper()) for c in cidades]
             self.fields['uf'].choices = [('', 'Escolha uma opção')] + [(str(e.codigo), e.nome_estado.upper()) for e in estados]
@@ -52,7 +52,7 @@ class FornecedorForm(forms.ModelForm):
             # Se o usuário preencheu o campo, fazemos a conversão genérica
             if codigo:
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui o código string pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")

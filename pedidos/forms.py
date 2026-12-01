@@ -28,13 +28,13 @@ class PedidoForm(forms.ModelForm):
         self.helper = FormHelper()
         self.helper.form_tag = False
         self.helper.layout = Layout(Field('cli', wrapper_class=''), Field('vinc_fil', wrapper_class=''), Field('tabela_preco', wrapper_class=''), Field('vendedor', wrapper_class=''),)
-        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'vinc_emp', None):
-            self.empresa = self.instance.vinc_emp
+        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'empresa', None):
+            self.empresa = self.instance.empresa
         if self.empresa:
-            clientes = Cliente.objects.filter(vinc_emp=self.empresa)
-            tabelas = TabelaPreco.objects.filter(vinc_emp=self.empresa)
-            vendedores = Vendedor.objects.filter(vinc_emp=self.empresa)
-            filiais = Filial.objects.filter(vinc_emp=self.empresa)
+            clientes = Cliente.objects.filter(empresa=self.empresa)
+            tabelas = TabelaPreco.objects.filter(empresa=self.empresa)
+            vendedores = Vendedor.objects.filter(empresa=self.empresa)
+            filiais = Filial.objects.filter(empresa=self.empresa)
             self.fields['cli'].choices = [('', 'Escolha uma opção')] + [(str(c.codigo), c.fantasia.upper()) for c in clientes]
             self.fields['tabela_preco'].choices = [('', 'Escolha uma opção')] + [(str(t.codigo), t.descricao.upper()) for t in tabelas]
             self.fields['vendedor'].choices = [('', 'Escolha uma opção')] + [(str(v.codigo), v.fantasia.upper()) for v in vendedores]
@@ -69,7 +69,7 @@ class PedidoForm(forms.ModelForm):
             # Se o usuário preencheu o campo, fazemos a conversão genérica
             if codigo:
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui o código string pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")

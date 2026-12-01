@@ -20,7 +20,7 @@ def formatar_moeda_br(valor):
 class Cliente(models.Model):
     # ── Identificação ────────────────────────────────────────────────────────
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey("empresas.Empresa", on_delete=models.CASCADE)
+    empresa = models.ForeignKey("empresas.Empresa", on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey("filiais.Filial", on_delete=models.SET_NULL, null=True)
     situacao = models.CharField(max_length=10, verbose_name="Situação", choices=[('Ativo', 'Ativo'), ('Inativo', 'Inativo')])
     pessoa = models.CharField(max_length=10, verbose_name="Pessoa", choices=[('Física', 'Física'), ('Jurídica', 'Jurídica')])
@@ -97,9 +97,9 @@ class Cliente(models.Model):
         self.endereco = self.endereco.strip().upper()
         self.complem = self.complem.strip().upper()
         self.email = self.email.strip().lower()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Cliente.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Cliente.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -110,14 +110,14 @@ class Cliente(models.Model):
     class Meta:
         verbose_name_plural = "Clientes"
         constraints = [
-            models.UniqueConstraint(fields=['cpf_cnpj', 'vinc_emp'], name='unique_cpf_cnpj_cliente_por_empresa'),
-            models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_cliente_empresa')
+            models.UniqueConstraint(fields=['cpf_cnpj', 'empresa'], name='unique_cpf_cnpj_cliente_por_empresa'),
+            models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_cliente_empresa')
         ]
 
 class CreditoCliente(models.Model):
     SITUACAO = [('Aberto', 'Aberto'),('Utilizado', 'Utilizado'),('Cancelado', 'Cancelado'),]
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa',on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa',on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey('filiais.Filial',on_delete=models.PROTECT)
     cliente = models.ForeignKey('clientes.Cliente',on_delete=models.PROTECT,related_name='creditos')
     pedido_origem = models.ForeignKey('pedidos.Pedido',on_delete=models.PROTECT,related_name='creditos_gerados')

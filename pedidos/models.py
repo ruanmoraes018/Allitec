@@ -9,7 +9,7 @@ from django.db import transaction
 
 class Pedido(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey('filiais.Filial', on_delete=models.PROTECT)
     caixa = models.ForeignKey('lancpdvs.Caixa', on_delete=models.PROTECT, null=True, blank=True)
     usuario = models.ForeignKey('filiais.Usuario', on_delete=models.SET_NULL, null=True)
@@ -66,9 +66,9 @@ class Pedido(models.Model):
         self.nome_cli = getattr(self.cli, 'fantasia', '').strip().upper()
         self.nome_vend = getattr(self.vendedor, 'fantasia', '').strip().upper()
         self.fantasia_fil = getattr(self.vinc_fil, 'fantasia', '').strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Pedido.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Pedido.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -107,7 +107,7 @@ class Pedido(models.Model):
             ("atribuir_acrescimo_ped", "Pode atribuir acréscimos em pedido"), ("vender_sem_estoque_ped", "Pode vender sem estoque"), ("alt_vl_ped", "Pode alterar valor de produtos em pedidos"),
             ("alterar_data_faturamento", "Pode alterar data de faturamento"), ("relatorio_pedidos", "Pode acessar relatório de pedidos"),
         ]
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_pedido_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_pedido_empresa')]
 
 class PedidoProduto(models.Model):
     pedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, related_name="itens")
@@ -146,7 +146,7 @@ class PedidoFormaPgto(models.Model):
         return f"{self.pedido.id} - {self.forma_pgto.descricao}"
 
 class Pagamento(models.Model):
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     content_type = models.ForeignKey(ContentType,on_delete=models.CASCADE,null=True,blank=True)
     object_id = models.PositiveIntegerField(null=True, blank=True)
     origem = GenericForeignKey('content_type', 'object_id')
@@ -165,7 +165,7 @@ class Pagamento(models.Model):
 class PedidoDevolucao(models.Model):
     TIPO_OPERACAO = [('Troca', 'Troca'),('Devolucao', 'Devolução'),]
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa',on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa',on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey('filiais.Filial',on_delete=models.PROTECT)
     pedido = models.ForeignKey('pedidos.Pedido',on_delete=models.PROTECT,related_name='devolucoes')
     cliente = models.ForeignKey('clientes.Cliente',on_delete=models.PROTECT,related_name='devolucoes')

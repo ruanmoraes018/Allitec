@@ -1,0 +1,222 @@
+
+<!DOCTYPE html>
+{% load custom_filters %}
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Relatório de Estoque Crítico</title>
+    <style>
+        @page {
+            size: A4 landscape;margin: 12mm 10mm 12mm 10mm;
+            @bottom-left {content: "ALLITEC SISTEMAS | ESTOQUE CRÍTICO";font-size: 8px;color: #64748b;}
+            @bottom-right {content: "Página " counter(page) " de " counter(pages);font-size: 8px;color: #64748b;}
+        }
+        * {box-sizing: border-box;}
+        body {font-family: Arial, Helvetica, sans-serif;color: #1e293b;font-size: 9px;margin: 0;}
+        /* CABEÇALHO */
+        .cabecalho {background: #364c94;color: #fff;padding: 18px 20px;border-radius: 7px;margin-bottom: 16px;}
+        .cabecalho table {width: 100%;border-collapse: collapse;}
+        .cabecalho td {vertical-align: top;}
+        .cabecalho h1 {font-size: 20px;margin: 0;font-weight: bold;letter-spacing: .4px;}
+        .empresa {font-size: 12px;font-weight: bold;color: #fff;margin-bottom: 7px;}
+        .tipo-relatorio {display: inline-block;margin-top: 6px;font-size: 9px;color: #bfdbfe;text-transform: uppercase;letter-spacing: 1px;}
+        .empresa-info {text-align: right;font-size: 9px;color: #cbd5e1;}
+        .linha-cabecalho {border-top: 1px solid #334155;margin-top: 13px;padding-top: 10px;}
+        /* FILTROS */
+        .filtros {width: 100%;border-collapse: collapse;margin-bottom: 16px;}
+        .filtros td {width: 33.33%;padding: 9px 10px;background: #f8fafc;border: 1px solid #e2e8f0;}
+        .filtro-label {font-size: 8px;color: #64748b;text-transform: uppercase;margin-bottom: 4px;font-weight: bold;}
+        .filtro-valor {font-size: 10px;font-weight: bold;color: #1e293b;}
+        /* INDICADORES */
+        .indicadores {width: 100%;border-collapse: separate;border-spacing: 8px 0;margin: 0 -8px 18px;}
+        .indicadores td {width: 33.33%;background: #fff;border: 1px solid #e2e8f0;border-left: 4px solid #dc2626;padding: 12px 14px;vertical-align: middle;}
+        .indicadores td:nth-child(2) {border-left-color: #ea580c;}
+        .indicadores td:nth-child(3) {border-left-color: #2563eb;}
+        .indicador-label {font-size: 8px;color: #64748b;text-transform: uppercase;letter-spacing: .5px;font-weight: bold;margin-bottom: 6px;}
+        .indicador-valor {font-size: 17px;font-weight: bold;color: #172554;}
+        .vermelho {color: #b42318;}
+        .laranja {color: #c2410c;}
+        /* SEÇÕES */
+        .secao-titulo {font-size: 11px;font-weight: bold;margin: 17px 0 8px;padding: 0 0 7px 9px;border-bottom: 1px solid #cbd5e1;border-left: 4px solid #2563eb;
+            color: #172554;text-transform: uppercase;letter-spacing: .4px;
+        }
+        .secao-descricao {font-size: 8px;color: #64748b;margin: -3px 0 9px 9px;}
+        /* TABELAS */
+        table.dados {width: 100%;border-collapse: collapse;margin-bottom: 14px;table-layout: auto;}
+        table.dados thead {display: table-header-group;}
+        table.dados th {background: #1e293b;color: #fff;padding: 8px 5px;text-align: left;font-size: 8px;text-transform: uppercase;letter-spacing: .3px;border: 1px solid #1e293b;}
+        table.dados td {border-bottom: 1px solid #e2e8f0;padding: 7px 5px;font-size: 8px;vertical-align: middle;}
+        table.dados tbody tr:nth-child(even) {background: #f8fafc;}
+        .codigo {font-weight: bold;color: #475569;white-space: nowrap;}
+        .produto {font-weight: bold;color: #0f172a;}
+        .grupo {color: #64748b;}
+        .centro {text-align: center !important;}
+        .direita {text-align: right !important;white-space: nowrap;}
+        .critico {color: #b42318;font-weight: bold;}
+        .reposicao {color: #c2410c;font-weight: bold;}
+        .valor {color: #172554;font-weight: bold;}
+        /* TOTAL */
+        .total {background: #172554 !important;color: #fff !important;font-weight: bold;}
+        .total td {background: #172554 !important;color: #fff !important;border: 1px solid #172554 !important;padding: 9px 6px !important;font-size: 9px !important;}
+        /* RESUMO POR GRUPO */
+        .total-grupo td {font-weight: bold;}
+        /* VAZIO */
+        .sem-registros {text-align: center;padding: 30px;color: #64748b;border: 1px solid #e2e8f0;background: #f8fafc;font-size: 10px;}
+        /* RODAPÉ */
+        .rodape {margin-top: 16px;border-top: 1px solid #e2e8f0;padding-top: 9px;font-size: 8px;color: #64748b;line-height: 1.6;}
+        .rodape strong {color: #172554;}
+        .observacao {margin-top: 5px;color: #94a3b8;}
+        .quebra {page-break-inside: avoid;}
+    </style>
+</head>
+<body>
+    <!-- CABEÇALHO -->
+    <div class="cabecalho">
+        <table>
+            <tr>
+                <td>
+                    <h1>RELATÓRIO DE ESTOQUE CRÍTICO</h1>
+                    <div class="tipo-relatorio">MONITORAMENTO DE ESTOQUE E NECESSIDADE DE REPOSIÇÃO</div>
+                </td>
+                <td class="empresa-info">
+                    <strong style="font-size: 12px; color: #fff;">ALLITEC SISTEMAS</strong>
+                    <br>
+                    <span>Gestão e controle de estoque</span>
+                </td>
+            </tr>
+        </table>
+        <div class="linha-cabecalho">
+            <table>
+                <tr>
+                    <td style="width: 70%;">
+                        <span style="color: #94a3b8;">Emitido por:</span>
+                        <strong>{{ request.user.first_name|default:request.user.username }}</strong>
+                    </td>
+                    <td style="text-align: right;">
+                        <span style="color: #94a3b8;">Data de emissão:</span>
+                        <strong>{% now "d/m/Y H:i" %}</strong>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+    <!-- FILTROS -->
+    <table class="filtros">
+        <tr>
+            <td>
+                <div class="filtro-label">Filial</div>
+                <div class="filtro-valor">{{ filial_selecionada.fantasia|default:"Todas as filiais" }}</div>
+            </td>
+            <td>
+                <div class="filtro-label">Estoque</div>
+                <div class="filtro-valor">{{ estoque_selecionado.descricao|default:"Todos os estoques" }}</div>
+            </td>
+            <td>
+                <div class="filtro-label">Grupo de produtos</div>
+                <div class="filtro-valor">{{ grupo_selecionado.nome_grupo|default:"Todos os grupos" }}</div>
+            </td>
+        </tr>
+    </table>
+    <!-- INDICADORES -->
+    <table class="indicadores">
+        <tr>
+            <td>
+                <div class="indicador-label">Produtos com estoque crítico</div>
+                <div class="indicador-valor vermelho">{{ quantidade_produtos }}</div>
+            </td>
+            <td>
+                <div class="indicador-label">Quantidade necessária para reposição</div>
+                <div class="indicador-valor laranja">{{ total_reposicao|floatformat:3 }}</div>
+            </td>
+            <td>
+                <div class="indicador-label">Investimento estimado em reposição</div>
+                <div class="indicador-valor">R$ {{ total_valor_reposicao|moeda_br }}</div>
+            </td>
+        </tr>
+    </table>
+    <!-- RELAÇÃO DE PRODUTOS -->
+    <div class="secao-titulo">Relação de produtos críticos</div>
+    <div class="secao-descricao">Produtos com saldo igual ou inferior ao estoque mínimo cadastrado.</div>
+    {% if itens %}
+    <table class="dados">
+        <thead>
+            <tr>
+                <th width="6%">Código</th>
+                <th width="22%">Produto</th>
+                <th width="12%">Grupo</th>
+                <th width="11%">Filial</th>
+                <th width="11%">Estoque</th>
+                <th width="5%" class="centro">Un.</th>
+                <th width="8%" class="direita">Saldo</th>
+                <th width="8%" class="direita">Mínimo</th>
+                <th width="8%" class="direita">Repor</th>
+                <th width="9%" class="direita">Valor</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in itens %}
+            <tr>
+                <td class="codigo">{{ item.codigo|default:"-" }}</td>
+                <td class="produto">{{ item.descricao }}</td>
+                <td class="grupo">{{ item.grupo }}</td>
+                <td>{{ item.filial }}</td>
+                <td>{{ item.estoque }}</td>
+                <td class="centro">{{ item.unidade }}</td>
+                <td class="direita critico">{{ item.quantidade|floatformat:3 }}</td>
+                <td class="direita">{{ item.estoque_minimo|floatformat:3 }}</td>
+                <td class="direita reposicao">{{ item.reposicao|floatformat:3 }}</td>
+                <td class="direita valor">R$ {{ item.valor_reposicao|moeda_br }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr class="total">
+                <td colspan="6">TOTAL GERAL</td>
+                <td class="direita">{{ itens|length }} itens</td>
+                <td></td>
+                <td class="direita">{{ total_reposicao|floatformat:3 }}</td>
+                <td class="direita">R$ {{ total_valor_reposicao|moeda_br }}</td>
+            </tr>
+        </tfoot>
+    </table>
+    {% else %}
+    <div class="sem-registros">Nenhum produto com estoque crítico foi encontrado para os filtros selecionados.</div>
+    {% endif %}
+    <!-- RESUMO POR GRUPO -->
+    {% if grupos_totais %}
+    <div class="secao-titulo">Resumo por grupo</div>
+    <div class="secao-descricao">Distribuição das necessidades de reposição por grupo de produtos.</div>
+    <table class="dados">
+        <thead>
+            <tr>
+                <th width="30%">Grupo</th>
+                <th width="15%" class="centro">Produtos críticos</th>
+                <th width="13%" class="direita">Saldo atual</th>
+                <th width="13%" class="direita">Estoque mínimo</th>
+                <th width="13%" class="direita">Reposição</th>
+                <th width="16%" class="direita">Valor reposição</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for grupo in grupos_totais %}
+            <tr>
+                <td class="produto">{{ grupo.grupo }}</td>
+                <td class="centro">{{ grupo.quantidade_produtos }}</td>
+                <td class="direita">{{ grupo.quantidade|floatformat:3 }}</td>
+                <td class="direita">{{ grupo.estoque_minimo|floatformat:3 }}</td>
+                <td class="direita reposicao">{{ grupo.reposicao|floatformat:3 }}</td>
+                <td class="direita valor">R$ {{ grupo.valor_reposicao|moeda_br }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+    <!-- RODAPÉ -->
+    <div class="rodape">
+        <strong>Allitec Sistemas</strong> — Relatório de Estoque Crítico
+        <div class="observacao">
+            Os valores de reposição representam a quantidade necessária para atingir o estoque mínimo cadastrado, multiplicada pelo custo de compra atual do produto.
+        </div>
+    </div>
+</body>
+</html>

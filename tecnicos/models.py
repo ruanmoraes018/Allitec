@@ -15,7 +15,7 @@ def remove_accents(input_str):
 
 class Tecnico(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey("empresas.Empresa", on_delete=models.CASCADE)
+    empresa = models.ForeignKey("empresas.Empresa", on_delete=models.CASCADE)
     situacao = models.CharField(max_length=10, verbose_name="Situação", choices=[('Ativo', 'Ativo'), ('Inativo', 'Inativo')])
     nome = models.CharField(max_length=100)
     endereco = models.CharField(max_length=100)
@@ -32,9 +32,9 @@ class Tecnico(models.Model):
         self.nome = self.nome.strip().upper()
         self.endereco = self.endereco.strip().upper()
         self.email = self.email.strip().lower()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Tecnico.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Tecnico.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -44,4 +44,4 @@ class Tecnico(models.Model):
         return f"{self.nome}"
     class Meta:
         verbose_name_plural = "Técnicos"
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_tecnico_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_tecnico_empresa')]

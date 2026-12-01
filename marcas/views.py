@@ -24,7 +24,7 @@ def lista_marcas(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    marcas = Marca.objects.filter(vinc_emp=empresa)
+    marcas = Marca.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         marcas = marcas.filter(nome_marca__icontains=norm_s).order_by('nome_marca')
@@ -47,7 +47,7 @@ def lista_marcas_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome_marca__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome_marca__icontains=termo_busca)
-        marcas = Marca.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        marcas = Marca.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': marca.codigo, 'text': f"{marca.nome_marca.upper()}"} for marca in marcas]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -72,12 +72,12 @@ def add_marca(request):
         with transaction.atomic():
             nome = form.cleaned_data['nome_marca'].strip().upper()
             # Verifica duplicata antes de salvar
-            if Marca.objects.filter(nome_marca=nome, vinc_emp=empresa).exists():
+            if Marca.objects.filter(nome_marca=nome, empresa=empresa).exists():
                 messages.warning(request, f'A marca "{nome}" já está cadastrada.')
                 return render(request, 'marcas/add.html', {'form': form})
             b = form.save(commit=False)
             b.nome_marca = nome
-            b.vinc_emp = empresa
+            b.empresa = empresa
             b.save()
             registrar_log(request, "CRIAR", "Marca", b.nome_marca, f"Adicionou a marca: {b.codigo} - {b.nome_marca}", b.id, gerar_alteracoes(obj_novo=b))
             messages.success(request, 'Marca adicionada com sucesso!')
@@ -104,7 +104,7 @@ def add_marca_ajax(request):
     try:
         with transaction.atomic():
             empresa = request.user.empresa
-            marca, criado = Marca.objects.get_or_create(nome_marca=nome, vinc_emp=empresa)
+            marca, criado = Marca.objects.get_or_create(nome_marca=nome, empresa=empresa)
             if criado:
                 registrar_log(request, "CRIAR", "Marca", marca.nome_marca, f"Adicionou a marca: {marca.codigo} - {marca.nome_marca}", marca.id, gerar_alteracoes(obj_novo=marca))
             return JsonResponse({'id': marca.codigo, 'nome': marca.nome_marca, 'criado': criado})
@@ -117,11 +117,11 @@ def add_marca_ajax(request):
 def att_marca(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    b = get_object_or_404(Marca, codigo=codigo, vinc_emp=request.user.empresa)
+    b = get_object_or_404(Marca, codigo=codigo, empresa=request.user.empresa)
     if not request.user.has_perm('marcas.change_marca'):
         messages.info(request, 'Você não tem permissão para editar marcas.')
         return redirect('/marcas/lista/')
-    it_old = Marca.objects.get(codigo=b.codigo, vinc_emp=request.user.empresa)
+    it_old = Marca.objects.get(codigo=b.codigo, empresa=request.user.empresa)
     if request.method != 'POST':
         form = MarcaForm(instance=b)
         return render(request, 'marcas/att.html', {'form': form, 'b': b, 'error_messages': error_messages})
@@ -135,7 +135,7 @@ def att_marca(request, codigo):
         with transaction.atomic():
             nome = form.cleaned_data['nome_marca'].strip().upper()
             # Verifica duplicata excluindo o próprio registro
-            if Marca.objects.filter(nome_marca=nome, vinc_emp=empresa).exclude(codigo=codigo).exists():
+            if Marca.objects.filter(nome_marca=nome, empresa=empresa).exclude(codigo=codigo).exists():
                 messages.warning(request, f'A marca "{nome}" já está cadastrada.')
                 return render(request, 'marcas/att.html', {'form': form, 'b': b})
             form.nome_marca = nome
@@ -166,7 +166,7 @@ def del_marca(request, codigo):
         return redirect('/marcas/lista/')
     try:
         with transaction.atomic():
-            b = get_object_or_404(Marca, codigo=codigo, vinc_emp=request.user.empresa)
+            b = get_object_or_404(Marca, codigo=codigo, empresa=request.user.empresa)
             registrar_log(
                 request, "EXCLUIR", "Marca", b.nome_marca,
                 f"Excluiu a marca: {b.codigo} - {b.nome_marca}",

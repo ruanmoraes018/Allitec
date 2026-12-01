@@ -11,6 +11,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 from util.logs import gerar_alteracoes, registrar_log
 from django.db import DatabaseError, IntegrityError, transaction
+from filiais.models import Filial
 
 def remove_accents(input_str):
     nfkd_form = unicodedata.normalize('NFKD', input_str)
@@ -42,12 +43,22 @@ def lista_estoques(request):
 @login_required
 def lista_estoques_ajax(request):
     termo_busca = request.GET.get('term') or request.GET.get('q') or ''
+    filial_codigo = request.GET.get('filial')
     empresa = request.user.empresa
+
     try:
-        if termo_busca.isdigit(): condicao_busca = Q(descricao__icontains=termo_busca) | Q(codigo=termo_busca)
-        else: condicao_busca = Q(descricao__icontains=termo_busca)
-        estoques = Estoque.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
-        results = [{'id': estoque.codigo, 'text': f"{estoque.descricao.upper()}"} for estoque in estoques]
+        if termo_busca.isdigit():
+            condicao_busca = Q(descricao__icontains=termo_busca) | Q(codigo=termo_busca)
+        else:
+            condicao_busca = Q(descricao__icontains=termo_busca)
+
+        qs = Estoque.objects.filter(condicao_busca, empresa=empresa)
+
+        if filial_codigo:
+            qs = qs.filter(filial__codigo=filial_codigo, filial__empresa=empresa)
+
+        estoques = qs.order_by('descricao')[:20]
+        results = [{'id': e.codigo, 'text': e.descricao.upper()} for e in estoques]
         return JsonResponse({'results': results})
     except Exception as e:
         return JsonResponse({'results': [], 'error': str(e)})

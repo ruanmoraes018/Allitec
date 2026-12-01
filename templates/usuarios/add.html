@@ -23,41 +23,23 @@
                 {% endif %}
                 <div class="card">
                     <div class="card-header">
-                        <span>
-                            INCLUSÃO DE USUÁRIOS
-                        </span>
+                        <span>INCLUSÃO DE USUÁRIOS</span>
                     </div>
                     <div class="card-body">
                         <div class="row g-3" style="margin-left: -8px;">
-                            <div class="col-md-1">
-                                {{ form.is_active|as_crispy_field }}
-                            </div>
-                            <div class="col-md-2">
-                                {{ form.filial_user|as_crispy_field }}
-                            </div>
-                            <div class="col-md-3">
-                                {{ form.first_name|as_crispy_field }}
-                            </div>
-                            <div class="col-md-1">
-                                {{ form.username|as_crispy_field }}
-                            </div>
-                            <div class="col-md-2">
-                                {{ form.email|as_crispy_field }}
-                            </div>
-                            <div class="col-md-2">
-                                {{ form.tel|as_crispy_field }}
-                            </div>
+                            <div class="col-md-1">{{ form.is_active|as_crispy_field }}</div>
+                            <div class="col-md-2">{{ form.filial_user|as_crispy_field }}</div>
+                            <div class="col-md-3">{{ form.first_name|as_crispy_field }}</div>
+                            <div class="col-md-1">{{ form.username|as_crispy_field }}</div>
+                            <div class="col-md-2">{{ form.email|as_crispy_field }}</div>
+                            <div class="col-md-2">{{ form.tel|as_crispy_field }}</div>
                             <div class="col-md-1">
                                 <input type="file" id="id_foto" name="foto" style="display: none;">
                                 <img id="foto-preview" class="form-control form-control-sm border-dark-subtle" src="{% if usuario.foto and usuario.foto.url %}{{ usuario.foto.url }}{% else %}https://www.freeiconspng.com/thumbs/camera-icon/camera-icon-21.png{% endif %}"
                                     alt="Foto do usuário" title="Clique para alterar a imagem" style="cursor: pointer; width: 90px; height: 90px; border: 1px solid #ddd; border-radius: 5px;">
                             </div>
-                            <div class="col-md-2">
-                              {{ form.password|as_crispy_field }}
-                            </div>
-                            <div class="col-md-2">
-                              {{ form.vendedor|as_crispy_field }}
-                            </div>
+                            <div class="col-md-2">{{ form.password|as_crispy_field }}</div>
+                            <div class="col-md-2">{{ form.vendedor|as_crispy_field }}</div>
                             <div class="col-md-2">
                                 <label for="id_senha_liberacao" class="form-label d-flex text-start align-items-center">
                                     <div class="form-check form-switch m-0">
@@ -148,7 +130,7 @@
                                                                                         {% elif 'enviar_orcamento_whatsapp' in code %}
                                                                                             <span class="badge-permissao fs-6">Enviar Orçamento por Whatsapp</span>
                                                                                         {% else %}
-                                                                                            {{ perm.name }}
+                                                                                            <span class="badge-permissao fs-6">{{ perm.name }}</span>
                                                                                         {% endif %}
                                                                                     {% endwith %}
                                                                                 </label>

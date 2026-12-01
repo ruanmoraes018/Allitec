@@ -5,7 +5,7 @@ from django.db import transaction
 
 class Entrada(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     vinc_fil = models.ForeignKey('filiais.Filial', on_delete=models.SET_NULL, null=True)
     fornecedor = models.ForeignKey(Fornecedor, on_delete=models.PROTECT)
     numeracao = models.CharField(max_length=25)
@@ -29,9 +29,9 @@ class Entrada(models.Model):
         self.total = subtotal + self.frete
         return self.total
     def save(self, *args, **kwargs):
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Entrada.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Entrada.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
                 self.atualizar_total()
@@ -48,7 +48,7 @@ class Entrada(models.Model):
             ("cancelar_entrada", "Pode cancelar entrada de notas/pedidos"),
         ]
         constraints = [
-            models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_entrada_empresa')
+            models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_entrada_empresa')
         ]
 
 class EntradaProduto(models.Model):

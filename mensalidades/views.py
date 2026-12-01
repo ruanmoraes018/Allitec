@@ -222,7 +222,7 @@ def acesso_portal_pagamentos(request):
     if not filial:
         return redirect('/mensalidades/login/')
 
-    empresa = filial.vinc_emp
+    empresa = filial.empresa
 
     acesso = AcessoPortal.objects.create(
         empresa=empresa,

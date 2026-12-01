@@ -10,7 +10,7 @@ from django.core.validators import MinValueValidator
 
 class Produto(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     grupo = models.ForeignKey(Grupo, on_delete=models.SET_NULL, null=True)
     marca = models.ForeignKey(Marca, on_delete=models.SET_NULL, null=True)
     unidProd = models.ForeignKey(Unidade, on_delete=models.SET_NULL, null=True)
@@ -32,9 +32,9 @@ class Produto(models.Model):
 
     def save(self, *args, **kwargs):
         self.desc_prod = self.desc_prod.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Produto.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Produto.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -47,9 +47,12 @@ class Produto(models.Model):
         verbose_name_plural = "Produtos"
         permissions = [
             ("clonar_produto", "Pode clonar produtos"),
-            ("relatorio_vendas_produto", "Pode acessar relatório de vendas de pedidos.")
+            ("relatorio_vendas_produto", "Pode acessar relatório de vendas de pedidos."),
+            ("relatorio_estoque_critico", "Pode acessar relatório de Estoque Crítico."),
+            ("relatorio_produtos_sem_movimentacao", "Pode acessar relatório de Produtos Sem Movimentação."),
+            ("relatorio_movimentacoes_estoque", "Pode acessar relatório de Movimentação de Estoque."),
         ]
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_produto_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_produto_empresa')]
 
 class ProdutoTabela(models.Model):
     produto = models.ForeignKey(Produto, on_delete=models.CASCADE)
@@ -66,14 +69,14 @@ class ProdutoTabela(models.Model):
 
     def clean(self):
         if self.produto and self.tabela:
-            if self.produto.vinc_emp != self.tabela.vinc_emp:
+            if self.produto.empresa != self.tabela.empresa:
                 raise ValidationError('O produto e a tabela de preço devem pertencer à mesma empresa.')
     def get_preco_tabela(self, tabela):
         pt = ProdutoTabela.objects.filter(produto=self, tabela=tabela).first()
         return pt.vl_prod if pt else None
 
 class ProdutoFornecedor(models.Model):
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     fornecedor = models.ForeignKey('fornecedores.Fornecedor', on_delete=models.CASCADE, related_name='produtos_fornecedor')
     produto = models.ForeignKey(Produto, on_delete=models.CASCADE, related_name='fornecedores_vinculados')
     codigo_fornecedor = models.CharField(max_length=60, blank=True, default='')
@@ -84,18 +87,18 @@ class ProdutoFornecedor(models.Model):
 
     def clean(self):
         errors = {}
-        if self.produto and self.vinc_emp and self.produto.vinc_emp_id != self.vinc_emp_id:
+        if self.produto and self.empresa and self.produto.empresa_id != self.empresa_id:
             errors['produto'] = 'O produto precisa pertencer à mesma empresa do vínculo.'
-        if self.fornecedor and self.vinc_emp and self.fornecedor.vinc_emp_id != self.vinc_emp_id:
+        if self.fornecedor and self.empresa and self.fornecedor.empresa_id != self.empresa_id:
             errors['fornecedor'] = 'O fornecedor precisa pertencer à mesma empresa do vínculo.'
         if errors:
             raise ValidationError(errors)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['vinc_emp', 'fornecedor', 'codigo_fornecedor'], name='unique_codigo_fornecedor_por_empresa')]
+        constraints = [models.UniqueConstraint(fields=['empresa', 'fornecedor', 'codigo_fornecedor'], name='unique_codigo_fornecedor_por_empresa')]
 
 class CodigoProduto(models.Model):
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     produto = models.ForeignKey(Produto, on_delete=models.CASCADE, related_name='codigos')
     codigo = models.CharField(max_length=50)
 
@@ -103,11 +106,11 @@ class CodigoProduto(models.Model):
         return f"{self.codigo} ({self.produto.desc_prod})"
 
     def clean(self):
-        if self.produto and self.vinc_emp != self.produto.vinc_emp:
+        if self.produto and self.empresa != self.produto.empresa:
             raise ValidationError({'produto': 'O produto precisa pertencer à mesma empresa do código.'})
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['vinc_emp', 'codigo'], name='unique_codigo_por_empresa')]
+        constraints = [models.UniqueConstraint(fields=['empresa', 'codigo'], name='unique_codigo_por_empresa')]
 
 class SaldoEstoque(models.Model):
     estoque = models.ForeignKey('estoques.Estoque', on_delete=models.CASCADE, related_name='saldos', verbose_name='Estoque')

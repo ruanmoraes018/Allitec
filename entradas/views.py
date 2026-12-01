@@ -55,7 +55,7 @@ def lista_entradas(request):
     reg = request.GET.get('reg', '10')
     hoje = datetime.today()
     empresa = request.user.empresa
-    entradas = Entrada.objects.filter(vinc_emp=empresa).prefetch_related("itens__produto")
+    entradas = Entrada.objects.filter(empresa=empresa).prefetch_related("itens__produto")
     # Aplica a regra de acesso às filiais
     entradas, aguardando_filial = aplicar_filtro_filial(request, entradas)
     if s: entradas = entradas.filter(numeracao__icontains=s).order_by('numeracao')
@@ -75,8 +75,8 @@ def lista_entradas(request):
     if f_s and f_s != 'Todos': entradas = entradas.filter(situacao=f_s)
     # Filtro por cliente
     if forn: entradas = entradas.filter(fornecedor__codigo=forn)
-    fornecedores = Fornecedor.objects.filter(vinc_emp=request.user.empresa)
-    filiais = Filial.objects.filter(vinc_emp=request.user.empresa)
+    fornecedores = Fornecedor.objects.filter(empresa=request.user.empresa)
+    filiais = Filial.objects.filter(empresa=request.user.empresa)
     # Paginação
     if reg == 'todos': num_pagina = entradas.count() or 1
     else:
@@ -95,7 +95,7 @@ def lista_entradas(request):
 
 @login_required
 def entradas_por_produto(request, produto__codigo):
-    entradas = EntradaProduto.objects.filter(produto__codigo=produto__codigo, produto__vinc_emp=request.user.empresa).select_related('entrada', 'entrada__fornecedor')
+    entradas = EntradaProduto.objects.filter(produto__codigo=produto__codigo, produto__empresa=request.user.empresa).select_related('entrada', 'entrada__fornecedor')
     data = []
     for ep in entradas:
         ent = ep.entrada
@@ -183,7 +183,7 @@ def ler_xml_entrada(request):
         dh_emi = get_text(ide, "nfe:dhEmi", ns)
         valor_total_nota = to_decimal(get_text(total, "nfe:vNF", ns))
         fornecedor_doc = somente_numeros(get_text(emit, "nfe:CNPJ", ns) or get_text(emit, "nfe:CPF", ns))
-        fornecedor = Fornecedor.objects.filter(vinc_emp=empresa, cpf_cnpj=fornecedor_doc).first()
+        fornecedor = Fornecedor.objects.filter(empresa=empresa, cpf_cnpj=fornecedor_doc).first()
         itens_payload = []
         for det in root.findall(".//nfe:det", ns):
             prod = det.find("nfe:prod", ns)
@@ -202,19 +202,19 @@ def ler_xml_entrada(request):
             desconto = to_decimal(get_text(prod, "nfe:vDesc", ns, "0"))
             produto_vinculado = None
             if fornecedor and codigo_fornecedor:
-                vinculo = ProdutoFornecedor.objects.filter(vinc_emp=empresa, fornecedor=fornecedor, codigo_fornecedor=codigo_fornecedor).select_related("produto").first()
+                vinculo = ProdutoFornecedor.objects.filter(empresa=empresa, fornecedor=fornecedor, codigo_fornecedor=codigo_fornecedor).select_related("produto").first()
                 if vinculo: produto_vinculado = vinculo.produto
             if not produto_vinculado and ean and ean not in ["SEM GTIN", "SEMGTIN"]:
-                cod_obj = CodigoProduto.objects.filter(vinc_emp=empresa, codigo=ean).select_related("produto").first()
+                cod_obj = CodigoProduto.objects.filter(empresa=empresa, codigo=ean).select_related("produto").first()
                 if cod_obj: produto_vinculado = cod_obj.produto
             candidatos_ids = set()
             if ean and ean not in ["SEM GTIN", "SEMGTIN"]:
-                candidatos_ids.update(CodigoProduto.objects.filter(vinc_emp=empresa, codigo=ean).values_list("produto_id", flat=True))
+                candidatos_ids.update(CodigoProduto.objects.filter(empresa=empresa, codigo=ean).values_list("produto_id", flat=True))
             if descricao:
                 trecho = descricao[:30]
-                candidatos_ids.update(Produto.objects.filter(vinc_emp=empresa).filter(Q(desc_prod__icontains=trecho) |
+                candidatos_ids.update(Produto.objects.filter(empresa=empresa).filter(Q(desc_prod__icontains=trecho) |
                     Q(desc_normalizado__icontains=trecho.lower())).values_list("id", flat=True)[:10])
-            candidatos = list(Produto.objects.filter(vinc_emp=empresa, id__in=candidatos_ids).values("id", "desc_prod")[:10])
+            candidatos = list(Produto.objects.filter(empresa=empresa, id__in=candidatos_ids).values("id", "desc_prod")[:10])
             itens_payload.append({"codigo_fornecedor":codigo_fornecedor,"descricao":descricao,"unidade":unidade,"ncm":ncm,"cfop":cfop,"cest":cest,"info_adicional":info_adicional,
                 "ean":ean,"quantidade":form_decimal_en(quantidade),"valor_unitario":form_decimal_en(valor_unitario),"desconto":form_decimal_en(desconto),"candidatos":candidatos,
                 "subtotal":form_decimal_en(subtotal),"produto_vinculado":{"id":produto_vinculado.codigo,"descricao":produto_vinculado.desc_prod} if produto_vinculado else None,
@@ -245,19 +245,19 @@ def get_text(node, path, ns, default=""):
 
 def get_or_create_estado(empresa, uf_sigla):
     if not uf_sigla: return None
-    return Estado.objects.filter(vinc_emp=empresa, nome_estado__iexact=uf_sigla).first()
+    return Estado.objects.filter(empresa=empresa, nome_estado__iexact=uf_sigla).first()
 
 def get_or_create_cidade(empresa, nome_cidade):
     if not nome_cidade: return None
-    cidade = Cidade.objects.filter(vinc_emp=empresa, nome_cidade__iexact=nome_cidade).first()
+    cidade = Cidade.objects.filter(empresa=empresa, nome_cidade__iexact=nome_cidade).first()
     if cidade: return cidade
-    return Cidade.objects.create(vinc_emp=empresa, nome_cidade=nome_cidade.upper())
+    return Cidade.objects.create(empresa=empresa, nome_cidade=nome_cidade.upper())
 
 def get_or_create_bairro(empresa, nome_bairro):
     if not nome_bairro: return None
-    bairro = Bairro.objects.filter(vinc_emp=empresa, nome_bairro__iexact=nome_bairro).first()
+    bairro = Bairro.objects.filter(empresa=empresa, nome_bairro__iexact=nome_bairro).first()
     if bairro: return bairro
-    return Bairro.objects.create(vinc_emp=empresa, nome_bairro=nome_bairro.upper())
+    return Bairro.objects.create(empresa=empresa, nome_bairro=nome_bairro.upper())
 
 @login_required
 @require_POST
@@ -289,12 +289,12 @@ def criar_fornecedor_por_xml(request):
             if not cpf_cnpj or not razao_social:
                 erros.append("XML sem CNPJ/CPF ou razão social do fornecedor.")
                 return JsonResponse({"ok": False, "erro": erros}, status=400)
-            fornecedor = Fornecedor.objects.filter(vinc_emp=empresa, cpf_cnpj=cpf_cnpj).first()
+            fornecedor = Fornecedor.objects.filter(empresa=empresa, cpf_cnpj=cpf_cnpj).first()
             if fornecedor: return JsonResponse({"ok": True, "fornecedor": {"id": fornecedor.codigo, "nome": fornecedor.razao_social or fornecedor.fantasia, "ja_existia": True}})
             estado = get_or_create_estado(empresa, estado_nome)
             cidade = get_or_create_cidade(empresa, cidade_nome)
             bairro = get_or_create_bairro(empresa, bairro_nome)
-            fornecedor = Fornecedor.objects.create(vinc_emp=empresa,situacao="Ativo",pessoa="Jurídica" if len(cpf_cnpj) == 14 else "Física",cpf_cnpj=cpf_cnpj,ie=ie or None,
+            fornecedor = Fornecedor.objects.create(empresa=empresa,situacao="Ativo",pessoa="Jurídica" if len(cpf_cnpj) == 14 else "Física",cpf_cnpj=cpf_cnpj,ie=ie or None,
                 razao_social=razao_social,fantasia=fantasia,endereco=endereco,cep=cep,numero=numero,bairro=bairro,cidade=cidade,uf=estado,complem="",tel=tel,email="",dt_reg=date.today()
             )
             registrar_log(request, "CRIAR", "Fornecedor", fornecedor.fantasia, f"Adicionou o fornecedor: {fornecedor.codigo} - {fornecedor.fantasia} por meio de Entrada de XML de NF-e",
@@ -337,41 +337,41 @@ def criar_produto_por_xml(request):
             codigo_fornecedor = (body.get("codigo_fornecedor", "") or "").strip()
             descricao_fornecedor = (body.get("descricao_fornecedor", "") or descricao).strip()
             fornecedor = None
-            if fornecedor_id: fornecedor = Fornecedor.objects.filter(codigo=fornecedor_id, vinc_emp=empresa).first()
+            if fornecedor_id: fornecedor = Fornecedor.objects.filter(codigo=fornecedor_id, empresa=empresa).first()
             grupo = None
-            if grupo_id: grupo = Grupo.objects.filter(codigo=grupo_id, vinc_emp=empresa).first()
+            if grupo_id: grupo = Grupo.objects.filter(codigo=grupo_id, empresa=empresa).first()
             marca = None
-            if marca_id: marca = Marca.objects.filter(codigo=marca_id, vinc_emp=empresa).first()
+            if marca_id: marca = Marca.objects.filter(codigo=marca_id, empresa=empresa).first()
             unidade = None
-            if unidade_id: unidade = Unidade.objects.filter(codigo=unidade_id, vinc_emp=empresa).first()
+            if unidade_id: unidade = Unidade.objects.filter(codigo=unidade_id, empresa=empresa).first()
             if not descricao and not produto_existente_id:
                 erros.append("Descrição do produto obrigatória.")
                 return JsonResponse({"ok": False, "erro": erros}, status=400)
             if produto_existente_id:
-                try: produto = Produto.objects.get(codigo=produto_existente_id, vinc_emp=empresa)
+                try: produto = Produto.objects.get(codigo=produto_existente_id, empresa=empresa)
                 except Produto.DoesNotExist:
                     erros.append("Produto selecionado não encontrado.")
                     return JsonResponse({"ok": False, "erro": erros}, status=404)
-                if ean and ean not in ["SEM GTIN", "SEMGTIN"]: CodigoProduto.objects.get_or_create(vinc_emp=empresa, codigo=ean, defaults={"produto": produto})
+                if ean and ean not in ["SEM GTIN", "SEMGTIN"]: CodigoProduto.objects.get_or_create(empresa=empresa, codigo=ean, defaults={"produto": produto})
                 if fornecedor and codigo_fornecedor:
-                    ProdutoFornecedor.objects.update_or_create(vinc_emp=empresa,fornecedor=fornecedor,codigo_fornecedor=codigo_fornecedor,defaults={
+                    ProdutoFornecedor.objects.update_or_create(empresa=empresa,fornecedor=fornecedor,codigo_fornecedor=codigo_fornecedor,defaults={
                         "produto":produto,"descricao_fornecedor": descricao_fornecedor})
                 return JsonResponse({"ok": True, "produto": {"id": produto.codigo, "descricao": produto.desc_prod, "ja_existia": True,} })
             produto = None
             if ean and ean not in ["SEM GTIN", "SEMGTIN"]:
-                codigo_obj = CodigoProduto.objects.filter(vinc_emp=empresa, codigo=ean).select_related("produto").first()
+                codigo_obj = CodigoProduto.objects.filter(empresa=empresa, codigo=ean).select_related("produto").first()
                 if codigo_obj: produto = codigo_obj.produto
             if not produto:
-                produto=Produto.objects.create(vinc_emp=empresa,desc_prod=descricao,grupo=grupo,unidProd=unidade,marca=marca,
+                produto=Produto.objects.create(empresa=empresa,desc_prod=descricao,grupo=grupo,unidProd=unidade,marca=marca,
                     tp_prod=tp_prod if tp_prod in ["Principal", "Adicional"] else "Principal",situacao="Ativo", vl_compra=Decimal("0.00"), estoque_prod=Decimal("0.00"))
                 ja_existia = False
                 registrar_log(request, "CRIAR", "Produto", produto.desc_prod, f"Adicionou o produto: {produto.codigo} - {produto.desc_prod} por meio de Entrada de XML de NF-e",
                     produto.id, gerar_alteracoes(obj_novo=produto)
                 )
             else: ja_existia = True
-            if ean and ean not in ["SEM GTIN", "SEMGTIN"]: CodigoProduto.objects.get_or_create(vinc_emp=empresa, codigo=ean, defaults={"produto": produto})
+            if ean and ean not in ["SEM GTIN", "SEMGTIN"]: CodigoProduto.objects.get_or_create(empresa=empresa, codigo=ean, defaults={"produto": produto})
             if fornecedor and codigo_fornecedor:
-                ProdutoFornecedor.objects.update_or_create(vinc_emp=empresa,fornecedor=fornecedor,codigo_fornecedor=codigo_fornecedor,defaults={
+                ProdutoFornecedor.objects.update_or_create(empresa=empresa,fornecedor=fornecedor,codigo_fornecedor=codigo_fornecedor,defaults={
                     "produto": produto, "descricao_fornecedor": descricao_fornecedor})
             return JsonResponse({"ok": True, "produto": {"id": produto.codigo, "descricao": produto.desc_prod, "ja_existia": ja_existia,}})
     except ObjectDoesNotExist:
@@ -413,18 +413,18 @@ def criar_produtos_em_massa(request):
                 ean = (item.get("ean") or "").strip()
                 codigo_fornecedor = (item.get("codigo_fornecedor") or "").strip()
                 descricao_fornecedor = (item.get("descricao_fornecedor") or descricao).strip()
-                fornecedor = Fornecedor.objects.filter(codigo=fornecedor_id, vinc_emp=empresa).first() if fornecedor_id else None
-                grupo = Grupo.objects.filter(codigo=grupo_id, vinc_emp=empresa).first() if grupo_id else None
-                marca = Marca.objects.filter(codigo=marca_id, vinc_emp=empresa).first() if marca_id else None
-                unidade = Unidade.objects.filter(codigo=unidade_id, vinc_emp=empresa).first() if unidade_id else None
+                fornecedor = Fornecedor.objects.filter(codigo=fornecedor_id, empresa=empresa).first() if fornecedor_id else None
+                grupo = Grupo.objects.filter(codigo=grupo_id, empresa=empresa).first() if grupo_id else None
+                marca = Marca.objects.filter(codigo=marca_id, empresa=empresa).first() if marca_id else None
+                unidade = Unidade.objects.filter(codigo=unidade_id, empresa=empresa).first() if unidade_id else None
                 produto = None
                 # 🔎 tenta achar pelo EAN
                 if ean and ean not in ["SEM GTIN", "SEMGTIN"]:
-                    codigo_obj = CodigoProduto.objects.filter(vinc_emp=empresa, codigo=ean).select_related("produto").first()
+                    codigo_obj = CodigoProduto.objects.filter(empresa=empresa, codigo=ean).select_related("produto").first()
                     if codigo_obj: produto = codigo_obj.produto
                 # 🆕 cria produto se não existir
                 if not produto:
-                    produto = Produto.objects.create(vinc_emp=empresa, desc_prod=descricao, grupo=grupo, unidProd=unidade, marca=marca,
+                    produto = Produto.objects.create(empresa=empresa, desc_prod=descricao, grupo=grupo, unidProd=unidade, marca=marca,
                         tp_prod=tp_prod if tp_prod in ["Principal", "Adicional"] else "Principal", situacao="Ativo", vl_compra=Decimal("0.00"), estoque_prod=Decimal("0.00"))
                     ja_existia = False
                     registrar_log(request, "CRIAR", "Produto", produto.desc_prod, f"Adicionou o produto: {produto.codigo} - {produto.desc_prod} por meio de Entrada de XML de NF-e",
@@ -433,10 +433,10 @@ def criar_produtos_em_massa(request):
                 else:
                     ja_existia = True
                 # 🔗 EAN
-                if ean and ean not in ["SEM GTIN", "SEMGTIN"]: CodigoProduto.objects.get_or_create(vinc_emp=empresa, codigo=ean, defaults={"produto": produto})
+                if ean and ean not in ["SEM GTIN", "SEMGTIN"]: CodigoProduto.objects.get_or_create(empresa=empresa, codigo=ean, defaults={"produto": produto})
                 # 🔗 fornecedor
                 if fornecedor and codigo_fornecedor:
-                    ProdutoFornecedor.objects.update_or_create(vinc_emp=empresa, fornecedor=fornecedor, codigo_fornecedor=codigo_fornecedor, defaults={
+                    ProdutoFornecedor.objects.update_or_create(empresa=empresa, fornecedor=fornecedor, codigo_fornecedor=codigo_fornecedor, defaults={
                         "produto": produto, "descricao_fornecedor": descricao_fornecedor})
                 resultados.append({"idx": item.get("idx"), "produto": {"id": produto.codigo, "descricao": produto.desc_prod, "ja_existia": ja_existia}})
             return JsonResponse({"ok": True, "resultados": resultados})
@@ -456,7 +456,7 @@ def criar_produtos_em_massa(request):
 def montar_produtos_post(post_data):
     produtos_dict = {}
     for key, value in post_data.items():
-        m_prod = re.match(r"^produtos\[(\d+)\]\[(codigo|produto|quantidade|estoque|preco_unitario|desconto)\]$", key)
+        m_prod = re.match(r"^produtos\[(\d+)\]\[(codigo|produto|quantidade|estoque|preco_unitario|desconto|codigo_fornecedor|descricao_fornecedor)\]$", key)
         m_tab = re.match(r"^produtos\[(\d+)\]\[tabelas\]\[(\d+)\]\[(tabela_id|tabela_nome|margem|valor)\]$", key)
         if m_prod:
             idx, campo = m_prod.groups()
@@ -471,7 +471,7 @@ def montar_produtos_post(post_data):
 
 @login_required
 def gerar_danfe(request, codigo):
-    entrada = get_object_or_404(Entrada, codigo=codigo, vinc_emp=request.user.empresa)
+    entrada = get_object_or_404(Entrada, codigo=codigo, empresa=request.user.empresa)
     api = settings.MEU_DANFE_API_KEY
     if not entrada.xml_nfe:
         return JsonResponse({"ok": False, "erro": "XML não disponível para esta entrada."}, status=404)
@@ -513,14 +513,23 @@ def add_entrada(request):
     try:
         with transaction.atomic():
             entrada = form.save(commit=False)
-            if entrada.fornecedor and entrada.fornecedor.vinc_emp != empresa: return HttpResponseForbidden()
-            if entrada.vinc_fil and entrada.vinc_fil.vinc_emp != empresa: return HttpResponseForbidden()
-            entrada.vinc_emp = empresa
+            if entrada.fornecedor and entrada.fornecedor.empresa != empresa: return HttpResponseForbidden()
+            if entrada.vinc_fil and entrada.vinc_fil.empresa != empresa: return HttpResponseForbidden()
+            if entrada.tipo == "Nota Fiscal" and entrada.fornecedor:
+                ja_existe = Entrada.objects.filter(empresa=empresa,fornecedor=entrada.fornecedor,numeracao=entrada.numeracao,tipo=entrada.tipo,).exclude(situacao="Cancelada").first()
+                if ja_existe:
+                    error_messages.append(
+                        f"<i class='fa-solid fa-xmark'></i> A {ja_existe.tipo} nº {ja_existe.numeracao} do fornecedor "
+                        f"{entrada.fornecedor.fantasia} já existe no sistema (situação: {ja_existe.situacao})."
+                    )
+                    transaction.set_rollback(True)
+                    return render(request, 'entradas/add.html', {'form': form, 'error_messages': error_messages})
+            entrada.empresa = empresa
             entrada.save()
             # ✅ NOVO: salva o XML se veio
             xml_file = request.FILES.get('xml_nfe')
             if xml_file:
-                entrada.xml_nfe.save(f"Emp {entrada.vinc_emp.fantasia} - nfe_{entrada.chave_acesso or entrada.numeracao}.xml", xml_file, save=True)
+                entrada.xml_nfe.save(f"Emp {entrada.empresa.fantasia} - nfe_{entrada.chave_acesso or entrada.numeracao}.xml", xml_file, save=True)
             cobranca = request.POST.get("cobranca_json")
             tp_cob = entrada.vinc_fil.tp_conta.descricao
             num_tp_cob = entrada.vinc_fil.tp_conta.codigo
@@ -534,7 +543,7 @@ def add_entrada(request):
                 except Exception as e: messages.warning(request, f"Não foi possível importar as cobranças do XML: {e}")
             produtos_dict = montar_produtos_post(request.POST)
             for dados in produtos_dict.values():
-                try: produto = Produto.objects.get(codigo=dados.get("codigo"), vinc_emp=empresa)
+                try: produto = Produto.objects.get(codigo=dados.get("codigo"), empresa=empresa)
                 except Produto.DoesNotExist:
                     messages.warning(request, f"Produto {dados.get('produto')} não encontrado e foi ignorado.")
                     continue
@@ -543,10 +552,21 @@ def add_entrada(request):
                 ep = EntradaProduto.objects.create(entrada=entrada,produto=produto,estoque=estoque,quantidade=parse_decimal(dados.get("quantidade")),preco_unitario=parse_decimal(dados.get("preco_unitario")),
                     desconto=parse_decimal(dados.get("desconto")),pr_compra_ant=produto.vl_compra or Decimal("0.00"),
                 )
+                cod_forn = (dados.get("codigo_fornecedor") or "").strip()
+                if entrada.fornecedor and cod_forn:
+                    ProdutoFornecedor.objects.update_or_create(
+                        empresa=empresa,
+                        fornecedor=entrada.fornecedor,
+                        codigo_fornecedor=cod_forn,
+                        defaults={
+                            "produto": produto,
+                            "descricao_fornecedor": ((dados.get("descricao_fornecedor") or produto.desc_prod).strip())[:255],
+                        },
+                    )
                 for tab in dados.get("tabelas", {}).values():
                     tabela_id = tab.get("tabela_id")
                     if not tabela_id: continue
-                    try: tabela = TabelaPreco.objects.get(codigo=tabela_id, vinc_emp=empresa)
+                    try: tabela = TabelaPreco.objects.get(codigo=tabela_id, empresa=empresa)
                     except TabelaPreco.DoesNotExist:
                         messages.warning(request, f"Tabela {tabela_id} não encontrada para o produto {dados.get('produto')}.")
                         continue
@@ -566,6 +586,7 @@ def add_entrada(request):
     except ObjectDoesNotExist:
         error_messages.append("<i class='fa-solid fa-xmark'></i> Objeto não encontrado!")
     except IntegrityError as e:
+        import traceback; traceback.print_exc()
         detalhe = str(e.__cause__ if e.__cause__ else e)
         error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro de integridade: {detalhe}")
     except DatabaseError as e:
@@ -581,8 +602,8 @@ def add_entrada(request):
 def att_entrada(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    entrada = get_object_or_404(Entrada, codigo=codigo, vinc_emp=empresa)
-    it_old = Entrada.objects.get(codigo=entrada.codigo, vinc_emp=empresa)
+    entrada = get_object_or_404(Entrada, codigo=codigo, empresa=empresa)
+    it_old = Entrada.objects.get(codigo=entrada.codigo, empresa=empresa)
     if not request.user.has_perm('entradas.change_entrada'):
         messages.info(request, 'Você não tem permissão para editar entradas de NF/Pedidos.')
         return redirect('/entradas/lista/')
@@ -604,9 +625,9 @@ def att_entrada(request, codigo):
     try:
         with transaction.atomic():
             entrada = form.save(commit=False)
-            if entrada.fornecedor and entrada.fornecedor.vinc_emp != empresa: return HttpResponseForbidden()
-            if entrada.vinc_fil and entrada.vinc_fil.vinc_emp != empresa: return HttpResponseForbidden()
-            entrada.vinc_emp = request.user.empresa
+            if entrada.fornecedor and entrada.fornecedor.empresa != empresa: return HttpResponseForbidden()
+            if entrada.vinc_fil and entrada.vinc_fil.empresa != empresa: return HttpResponseForbidden()
+            entrada.empresa = request.user.empresa
             entrada.save()
             tipo = "NF-e"
             if entrada.tipo == "Pedido":
@@ -616,7 +637,7 @@ def att_entrada(request, codigo):
             produtos_dict = montar_produtos_post(request.POST)
             itens_ids_mantidos = []
             for dados in produtos_dict.values():
-                try: produto = Produto.objects.get(codigo=dados.get("codigo"), vinc_emp=request.user.empresa)
+                try: produto = Produto.objects.get(codigo=dados.get("codigo"), empresa=request.user.empresa)
                 except Produto.DoesNotExist:
                     messages.warning(request, f"Produto {dados.get('produto')} não encontrado e foi ignorado.")
                     continue
@@ -627,7 +648,7 @@ def att_entrada(request, codigo):
                 for tab in dados.get("tabelas", {}).values():
                     tabela_id = tab.get("tabela_id")
                     if not tabela_id: continue
-                    try: tabela = TabelaPreco.objects.get(codigo=tabela_id, vinc_emp=empresa)
+                    try: tabela = TabelaPreco.objects.get(codigo=tabela_id, empresa=empresa)
                     except TabelaPreco.DoesNotExist:
                         messages.warning(request, f"Tabela {tabela_id} não encontrada para o produto {dados.get('produto')}.")
                         continue
@@ -638,10 +659,10 @@ def att_entrada(request, codigo):
                     ept, _ = EntradaProdutoTabela.objects.update_or_create(entrada_produto=ep, tabela_preco=tabela, defaults={"margem": margem, "valor": valor})
                     tab_ids_mantidas.append(ept.codigo)
                     ProdutoTabela.objects.update_or_create(produto=produto, tabela=tabela, defaults={"vl_prod": valor, "margem": margem})
-                EntradaProdutoTabela.objects.filter(entrada_produto=ep, tabela_preco__vinc_emp=empresa).exclude(codigo__in=tab_ids_mantidas).delete()
-            EntradaProdutoTabela.objects.filter(entrada_produto__entrada=entrada, entrada_produto__produto__vinc_emp=empresa
+                EntradaProdutoTabela.objects.filter(entrada_produto=ep, tabela_preco__empresa=empresa).exclude(codigo__in=tab_ids_mantidas).delete()
+            EntradaProdutoTabela.objects.filter(entrada_produto__entrada=entrada, entrada_produto__produto__empresa=empresa
             ).exclude(entrada_produto__codigo__in=itens_ids_mantidos).delete()
-            EntradaProduto.objects.filter(entrada=entrada, produto__vinc_emp=empresa).exclude(codigo__in=itens_ids_mantidos).delete()
+            EntradaProduto.objects.filter(entrada=entrada, produto__empresa=empresa).exclude(codigo__in=itens_ids_mantidos).delete()
             entrada.total = entrada.atualizar_total()
             entrada.save(update_fields=["total"])
             messages.success(request, f'Registro de {entrada.tipo} - {entrada.numeracao} atualizado com sucesso!')
@@ -662,7 +683,7 @@ def att_entrada(request, codigo):
 
 @login_required
 def del_entrada(request, codigo):
-    entrada = get_object_or_404(Entrada, codigo=codigo, vinc_emp=request.user.empresa)
+    entrada = get_object_or_404(Entrada, codigo=codigo, empresa=request.user.empresa)
     if not request.user.has_perm('entradas.delete_entrada'):
         messages.info(request, 'Você não tem permissão para deletar entradas de NF/Pedidos.')
         return redirect('/entradas/lista/')
@@ -700,7 +721,7 @@ def del_entrada(request, codigo):
 @login_required
 def efetivar_entrada(request, codigo):
     empresa = request.user.empresa
-    entrada = get_object_or_404(Entrada, codigo=codigo, vinc_emp=empresa)
+    entrada = get_object_or_404(Entrada, codigo=codigo, empresa=empresa)
     if not request.user.has_perm('entradas.efetivar_entrada'):
         messages.info(request, 'Você não tem permissão para efetivar entradas de NF/Pedidos.')
         return redirect('/entradas/lista/')
@@ -749,12 +770,12 @@ def efetivar_entrada(request, codigo):
                     tp_id = parc.get('num_tp_conta')
                     if tp_id:
                         try:
-                            tp_cobranca = TipoCobranca.objects.get(codigo=tp_id, vinc_emp=empresa)
+                            tp_cobranca = TipoCobranca.objects.get(codigo=tp_id, empresa=empresa)
                         except TipoCobranca.DoesNotExist:
                             pass
                     ultimo += 1
                     contas_pagar.append(
-                        ContaPagar(codigo=ultimo,empresa=entrada.vinc_emp,filial=entrada.vinc_fil,fornecedor=entrada.fornecedor,entrada=entrada,
+                        ContaPagar(codigo=ultimo,empresa=entrada.empresa,filial=entrada.vinc_fil,fornecedor=entrada.fornecedor,entrada=entrada,
                             num_conta=(f"E-{entrada.numeracao}/"f"{len(parcelas):02d}-{i}"),tp_cobranca=tp_cobranca,valor=valor,data_emissao=entrada.dt_efet,data_vencimento=dt_venc,
                             situacao='Aberta',status='Ativo',
                         )
@@ -778,7 +799,7 @@ def efetivar_entrada(request, codigo):
 @require_POST
 @login_required
 def cancelar_entrada(request, codigo):
-    entrada = get_object_or_404(Entrada,codigo=codigo,vinc_emp=request.user.empresa)
+    entrada = get_object_or_404(Entrada,codigo=codigo,empresa=request.user.empresa)
     motivo = request.POST.get("motivo")
     if not request.user.has_perm('entradas.cancelar_entrada'):
         messages.info(request,'Você não tem permissão para cancelar entradas de NF/Pedidos.')

@@ -6,7 +6,7 @@ class __MODELO__(models.Model):
     descricao = models.CharField(max_length=100)
     empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
     def save(self, *args, **kwargs):
-        if self.vinc_emp and not self.codigo:
+        if self.empresa and not self.codigo:
             with transaction.atomic():
                 ult = (__MODELO__.objects.select_for_update().filter(empresa=self.empresa).aggregate(models.Max('codigo'))['codigo__max'] or 0)
                 self.codigo = ult + 1

@@ -2,9 +2,11 @@ from collections import OrderedDict
 
 APPS_PERMISSOES = [
     'formas_pgto','tipo_cobranca','entradas','bairros','cidades','estados','grupos','bancos','unidades','filiais','tabelas_preco','lancpdvs','pdvs','clientes','fornecedores',
-    'vendedores','produtos','orcamentos','tecnicos','pedidos','marcas','regras_produto','contas_receber', 'estoques', 'informacoes', 'contas_pagar',
+    'vendedores','produtos','orcamentos','tecnicos','pedidos','marcas','regras_produto','contas_receber','estoques','informacoes','contas_pagar','conferencias','transferencias',
 ]
 ORDEM_CODENAME = [
+    'view_transferenciaestoque', 'add_transferenciaestoque', 'change_transferenciaestoque', 'delete_transferenciaestoque','aprovar_transferencia', 'cancelar_transferencia',
+    'view_conferenciaestoque', 'add_conferenciaestoque', 'change_conferenciaestoque', 'delete_conferenciaestoque','relatorio_inventario_valorizado',
     'view_caixa','add_caixa','change_caixa','delete_caixa','caixa_outro_user',
     'view_pdv','add_pdv','change_pdv','delete_pdv',
     'view_tabelapreco','add_tabelapreco','change_tabelapreco','delete_tabelapreco',
@@ -19,7 +21,8 @@ ORDEM_CODENAME = [
     'view_banco','add_banco','change_banco','delete_banco',
     'view_filial','add_filial','change_filial','delete_filial',
     'view_usuario','add_usuario','change_usuario','delete_usuario',
-    'view_produto','add_produto','change_produto','clonar_produto','delete_produto','relatorio_vendas_produto',
+    'view_produto','add_produto','change_produto','clonar_produto','delete_produto','relatorio_vendas_produto','relatorio_estoque_critico','relatorio_produtos_sem_movimentacao',
+    'relatorio_movimentacoes_estoque',
     'view_cliente','add_cliente','change_cliente','delete_cliente',
     'view_fornecedor','add_fornecedor','change_fornecedor','delete_fornecedor',
     'view_vendedor','add_vendedor','change_vendedor','delete_vendedor',
@@ -44,7 +47,7 @@ CATEGORIAS_PERMISSOES = OrderedDict({
         'Clientes','Filiais','Fornecedores','Produtos','Técnicos','Usuários','Vendedores','PDVs'
     ],
     'Estoque': [
-        'Entradas de NF/Pedidos'
+        'Entradas de NF/Pedidos', 'Conferências', 'Transferências',
     ],
     'Faturamento': [
         'Pedidos','Caixas','Orçamentos'
@@ -54,6 +57,10 @@ CATEGORIAS_PERMISSOES = OrderedDict({
     ]
 })
 GRUPOS_PERMISSOES = OrderedDict({
+    'Transferências': [
+        'view_transferenciaestoque','add_transferenciaestoque','change_transferenciaestoque','delete_transferenciaestoque','aprovar_transferencia','cancelar_transferencia',
+    ],
+    'Conferências': ['view_conferenciaestoque', 'add_conferenciaestoque', 'change_conferenciaestoque', 'delete_conferenciaestoque','relatorio_inventario_valorizado',],
     'Caixas': ['view_caixa','add_caixa','change_caixa','delete_caixa','caixa_outro_user'],
     'PDVs': ['view_pdv','add_pdv','change_pdv','delete_pdv'],
     'Tabelas de Preço': ['view_tabelapreco','add_tabelapreco','change_tabelapreco','delete_tabelapreco'],
@@ -70,7 +77,10 @@ GRUPOS_PERMISSOES = OrderedDict({
     'Unidades': ['view_unidade','add_unidade','change_unidade','delete_unidade'],
     'Filiais': ['view_filial','add_filial','change_filial','delete_filial'],
     'Usuários': ['view_usuario','add_usuario','change_usuario','delete_usuario'],
-    'Produtos': ['view_produto','add_produto','change_produto','clonar_produto','delete_produto','relatorio_vendas_produto'],
+    'Produtos': [
+        'view_produto','add_produto','change_produto','clonar_produto','delete_produto','relatorio_vendas_produto', 'relatorio_estoque_critico','relatorio_produtos_sem_movimentacao',
+        'relatorio_movimentacoes_estoque',
+    ],
     'Clientes': ['view_cliente','add_cliente','change_cliente','delete_cliente'],
     'Fornecedores': ['view_fornecedor','add_fornecedor','change_fornecedor','delete_fornecedor'],
     'Vendedores': ['view_vendedor','add_vendedor','change_vendedor','delete_vendedor'],

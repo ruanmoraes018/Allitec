@@ -56,7 +56,7 @@ def lista_lancamentos(request):
     fim_dia = datetime.combine(hoje, time.max)
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    caixas = Caixa.objects.filter(vinc_emp=empresa)
+    caixas = Caixa.objects.filter(empresa=empresa)
     # Aplica a regra de acesso às filiais
     caixas, aguardando_filial = aplicar_filtro_filial(request, caixas)
     if tp == 'desc' and s:
@@ -76,7 +76,7 @@ def lista_lancamentos(request):
     if sit and sit != 'Todos': caixas = caixas.filter(situacao=sit)
     if fil: caixas = caixas.filter(vinc_fil__codigo=fil)
     if user1: caixas = caixas.filter(usuario__codigo_local=user1)
-    filiais = Filial.objects.filter(vinc_emp=request.user.empresa)
+    filiais = Filial.objects.filter(empresa=request.user.empresa)
     usuarios = Usuario.objects.filter(empresa=request.user.empresa)
     if reg == 'todos': num_pagina = caixas.count() or 1
     else:
@@ -98,7 +98,7 @@ def lista_lancamentos_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome__icontains=termo_busca)
-        caixas = Caixa.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        caixas = Caixa.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': p.codigo, 'text': f"{p.terminal.nome.upper()}"} for p in caixas]
         return JsonResponse({'results': results})
     except Exception as e:
@@ -113,7 +113,7 @@ def add_lancamento(request):
         return redirect('/lancpdvs/lista/')
     if request.method != 'POST':
         form = CaixaForm(empresa=empresa)
-        formas = FormaPgto.objects.filter(vinc_emp=empresa, tipo='A vista', situacao='Ativo').values('codigo', 'descricao')
+        formas = FormaPgto.objects.filter(empresa=empresa, tipo='A vista', situacao='Ativo').values('codigo', 'descricao')
         return render(request, 'lancpdvs/add.html', {'form': form, 'formas_json': list(formas), 'error_messages': error_messages})
     data = request.POST.copy()
     for key in data:
@@ -134,13 +134,13 @@ def add_lancamento(request):
     try:
         with transaction.atomic():
             caixa = form.save(commit=False)
-            caixa.vinc_emp = request.user.empresa
+            caixa.empresa = request.user.empresa
             caixa.vinc_fil = caixa.terminal.vinc_fil
             caixa.usuario = request.user
             caixa.situacao = 'Aberto'
             caixa.save()
             registrar_log(request,"ABERTURA","Caixa",caixa.terminal.nome,f"Realizou a abertura do caixa: {caixa.codigo} - {caixa.terminal.nome}",caixa.id,gerar_alteracoes(obj_novo=caixa))
-            formas = FormaPgto.objects.filter(vinc_emp=empresa)
+            formas = FormaPgto.objects.filter(empresa=empresa)
             for forma in formas:
                 valor = form.cleaned_data.get(f'forma_{forma.codigo}') or Decimal('0')
                 if valor > 0: CaixaMovimento.objects.create(caixa=caixa, tipo='Entrada', categoria='Saldo Inicial', forma_pagamento=forma, valor=valor, usuario=request.user)
@@ -153,21 +153,21 @@ def add_lancamento(request):
     except DatabaseError as e: error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro de banco: {str(e)}")
     except ValueError as e: error_messages.append(f"<i class='fa-solid fa-xmark'></i> {str(e)}")
     except Exception as e: error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro inesperado: {str(e)}")
-    formas = FormaPgto.objects.filter(vinc_emp=empresa, tipo='A vista', situacao='Ativo').values('codigo', 'descricao')
+    formas = FormaPgto.objects.filter(empresa=empresa, tipo='A vista', situacao='Ativo').values('codigo', 'descricao')
     return render(request, 'lancpdvs/add.html', {'form': form, 'formas_json': list(formas), 'error_messages': error_messages})
 
 @login_required
 def att_lancamento(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    b = get_object_or_404(Caixa, codigo=codigo, vinc_emp=empresa)
-    it_old = Caixa.objects.get(codigo=b.codigo, vinc_emp=empresa)
+    b = get_object_or_404(Caixa, codigo=codigo, empresa=empresa)
+    it_old = Caixa.objects.get(codigo=b.codigo, empresa=empresa)
     if not request.user.has_perm('lancpdvs.change_caixa'):
         messages.info(request, 'Você não tem permissão para editar caixas.')
         return redirect('/lancpdvs/lista/')
     if request.method != 'POST':
         form = CaixaForm(instance=b, empresa=empresa)
-        formas = FormaPgto.objects.filter(vinc_emp=empresa, situacao='Ativo').values('codigo', 'descricao')
+        formas = FormaPgto.objects.filter(empresa=empresa, situacao='Ativo').values('codigo', 'descricao')
         return render(request, 'lancpdvs/att.html', {'form': form, 'b': b, 'formas_json': list(formas), 'error_messages': error_messages})
     form = CaixaForm(request.POST, instance=b, empresa=empresa)
     if not form.is_valid():
@@ -195,7 +195,7 @@ def att_lancamento(request, codigo):
         error_messages.append(f"<i class='fa-solid fa-xmark'></i> {str(e)}")
     except Exception as e:
         error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro inesperado: {str(e)}")
-    formas = FormaPgto.objects.filter(vinc_emp=empresa, situacao='Ativo').values('codigo', 'descricao')
+    formas = FormaPgto.objects.filter(empresa=empresa, situacao='Ativo').values('codigo', 'descricao')
     return render(request, 'lancpdvs/att.html', {'form': form, 'b': b, 'formas_json': list(formas), 'error_messages': error_messages})
 
 @login_required
@@ -205,7 +205,7 @@ def del_lancamento(request, codigo):
         return redirect('/lancpdvs/lista/')
     try:
         with transaction.atomic():
-            b = get_object_or_404(Caixa, codigo=codigo, vinc_emp=request.user.empresa)
+            b = get_object_or_404(Caixa, codigo=codigo, empresa=request.user.empresa)
             if b.caixamovimento_set.exists():
                 messages.error(request, 'Não é possível deletar este caixa porque existem movimentos associados a ele.')
                 return redirect('/lancpdvs/lista/')
@@ -230,11 +230,11 @@ def del_lancamento(request, codigo):
 @login_required
 def tela_caixa(request, caixa_id):
     empresa = request.user.empresa
-    caixa = get_object_or_404(Caixa, codigo=caixa_id, vinc_emp=empresa, situacao='Aberto')
+    caixa = get_object_or_404(Caixa, codigo=caixa_id, empresa=empresa, situacao='Aberto')
     if (not request.user.has_perm('lancpdvs.caixa_outro_user') and caixa.usuario != request.user):
         messages.error(request, 'Seu usuário não pode realizar lançamentos em caixas de outros usuários!')
         return redirect('lista-lancamentos')
-    formas = FormaPgto.objects.filter(vinc_emp=empresa, situacao='Ativo')
+    formas = FormaPgto.objects.filter(empresa=empresa, situacao='Ativo')
     logo_base64 = None
     logo_path = os.path.join(settings.MEDIA_ROOT, str(caixa.vinc_fil.logo))
     if caixa.vinc_fil.logo and os.path.exists(logo_path):
@@ -247,7 +247,7 @@ def tela_caixa(request, caixa_id):
             buffer = BytesIO()
             img.save(buffer, format="JPEG")
             logo_base64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
-    vendedores = Vendedor.objects.filter(vinc_emp=empresa, situacao='Ativo')
+    vendedores = Vendedor.objects.filter(empresa=empresa, situacao='Ativo')
     return render(request, 'lancpdvs/caixa.html', {'caixa': caixa, 'formas_pgto': formas, 'vendedores': vendedores, 'logo_base64': logo_base64})
 
 @login_required
@@ -258,8 +258,8 @@ def realizar_entrada_caixa(request, caixa_id):
         return JsonResponse({"sucesso": False}, status=400)
     try:
         with transaction.atomic():
-            caixa = Caixa.objects.get(codigo=caixa_id, vinc_emp=empresa, situacao='Aberto')
-            forma = FormaPgto.objects.get(codigo=request.POST.get('forma_pagamento_entrada'), vinc_emp=empresa)
+            caixa = Caixa.objects.get(codigo=caixa_id, empresa=empresa, situacao='Aberto')
+            forma = FormaPgto.objects.get(codigo=request.POST.get('forma_pagamento_entrada'), empresa=empresa)
             m=CaixaMovimento.objects.create(caixa=caixa,tipo='Entrada',categoria='Suprimento',forma_pagamento=forma,valor=parse_decimal(request.POST.get('valor')),
                 descricao=request.POST.get('descricao'),usuario=request.user
             )
@@ -290,8 +290,8 @@ def realizar_saida_caixa(request, caixa_id):
     empresa = request.user.empresa
     try:
         with transaction.atomic():
-            caixa = Caixa.objects.get(codigo=caixa_id, vinc_emp=empresa, situacao='Aberto')
-            forma = FormaPgto.objects.get(codigo=request.POST.get('forma_pagamento_saida'), vinc_emp=empresa)
+            caixa = Caixa.objects.get(codigo=caixa_id, empresa=empresa, situacao='Aberto')
+            forma = FormaPgto.objects.get(codigo=request.POST.get('forma_pagamento_saida'), empresa=empresa)
             m = CaixaMovimento.objects.create(caixa=caixa, tipo='Saída', categoria='Sangria', forma_pagamento=forma, valor=parse_decimal(request.POST.get('valor')),
                 descricao=request.POST.get('descricao'), usuario=request.user
             )
@@ -321,7 +321,7 @@ def cancelar_movimento_caixa(request, caixa_id, movimento_id):
     empresa = request.user.empresa
     try:
         with transaction.atomic():
-            movimento = get_object_or_404(CaixaMovimento.objects.select_related("caixa"), caixa__codigo=caixa_id, caixa__vinc_emp=empresa, codigo=movimento_id)
+            movimento = get_object_or_404(CaixaMovimento.objects.select_related("caixa"), caixa__codigo=caixa_id, caixa__empresa=empresa, codigo=movimento_id)
             if movimento.caixa.situacao == "Fechado":
                 erros.append("O caixa já está fechado.")
                 return JsonResponse({"erro": erros}, status=400)
@@ -353,7 +353,7 @@ def dados_movimento_caixa(request, caixa_codigo, movimento_codigo):
     erros = []
     empresa = request.user.empresa
     try:
-        m=(CaixaMovimento.objects.select_related("caixa","forma_pagamento","usuario","caixa__vinc_emp").get(caixa__codigo=caixa_codigo,caixa__vinc_emp=empresa,
+        m=(CaixaMovimento.objects.select_related("caixa","forma_pagamento","usuario","caixa__empresa").get(caixa__codigo=caixa_codigo,caixa__empresa=empresa,
             codigo=movimento_codigo
         ))
         filial = m.caixa.vinc_fil
@@ -370,7 +370,7 @@ def dados_movimento_caixa(request, caixa_codigo, movimento_codigo):
 def movimentos_caixa(request, caixa_id):
     empresa = request.user.empresa
     try:
-        caixa = Caixa.objects.get(codigo=caixa_id, vinc_emp=empresa)
+        caixa = Caixa.objects.get(codigo=caixa_id, empresa=empresa)
         movs = caixa.movimentos.select_related('forma_pagamento', 'pedido', 'pedido__cli', 'pedido__vendedor')
         # ABERTURA
         abertura_qs = movs.filter(categoria='Saldo Inicial')
@@ -451,7 +451,7 @@ def movimentos_caixa(request, caixa_id):
 @login_required
 @require_GET
 def limite_cliente_caixa(request, codigo):
-    cliente = Cliente.objects.filter(codigo=codigo, vinc_emp=request.user.empresa).first()
+    cliente = Cliente.objects.filter(codigo=codigo, empresa=request.user.empresa).first()
     if not cliente:return JsonResponse({'sucesso': False, 'erro': 'Cliente não encontrado.'}, status=404)
     return JsonResponse({'sucesso': True,'limite_credito': float(cliente.limite_credito),'limite_disponivel': float(cliente.limite_disponivel),'somente_avista': cliente.somente_avista,
         'bloqueado': cliente.bloqueado,'motivo_bloqueio': cliente.motivo_bloqueio or '',
@@ -476,15 +476,15 @@ def finalizar_venda(request):
             if not caixa_id: return JsonResponse({'erro': ['Caixa não informado']},status=400)
             if not itens: return JsonResponse({'erro': ['Venda/Troca sem itens']},status=400)
             # 2. BUSCA E BLOQUEIA O CAIXA
-            caixa = (Caixa.objects.select_for_update().select_related('vinc_fil','usuario','terminal',).get(codigo=caixa_id,vinc_emp=empresa,))
+            caixa = (Caixa.objects.select_for_update().select_related('vinc_fil','usuario','terminal',).get(codigo=caixa_id,empresa=empresa,))
             if caixa.situacao != 'Aberto': return JsonResponse({'erro': ['Caixa fechado']},status=400)
             # 3. CLIENTE / VENDEDOR / TABELA DE PREÇO
             cliente = None
             vendedor = None
             tabela_preco = None
-            if cliente_id: cliente = (Cliente.objects.select_for_update().filter(codigo=cliente_id, vinc_emp=empresa).first())
-            if vendedor_id: vendedor = (Vendedor.objects.filter(codigo=vendedor_id,vinc_emp=empresa,).first())
-            if tabela_preco_id: tabela_preco = (TabelaPreco.objects.filter(codigo=tabela_preco_id,vinc_emp=empresa,).first())
+            if cliente_id: cliente = (Cliente.objects.select_for_update().filter(codigo=cliente_id, empresa=empresa).first())
+            if vendedor_id: vendedor = (Vendedor.objects.filter(codigo=vendedor_id,empresa=empresa,).first())
+            if tabela_preco_id: tabela_preco = (TabelaPreco.objects.filter(codigo=tabela_preco_id,empresa=empresa,).first())
             # 4. SEPARA VENDA E DEVOLUÇÃO
             itens_venda_front = [item for item in itens if not item.get('is_devolucao')]
             itens_devolucao_front = [item for item in itens if item.get('is_devolucao')]
@@ -495,14 +495,14 @@ def finalizar_venda(request):
             # 6. BUSCA PEDIDO ORIGINAL DA DEVOLUÇÃO
             pedido_original = None
             if itens_devolucao_front and codigo_pedido_origem:
-                pedido_original = (Pedido.objects.filter(codigo=codigo_pedido_origem,vinc_emp=empresa,).first())
+                pedido_original = (Pedido.objects.filter(codigo=codigo_pedido_origem,empresa=empresa,).first())
                 if not pedido_original: return JsonResponse({'erro': [f'Pedido de origem {codigo_pedido_origem} não encontrado nesta empresa.']},status=400)
             # 7. VALIDA FORMAS DE PAGAMENTO
             valor_a_prazo = Decimal('0.00')
             for pg in pagamentos_front:
                 forma_id = pg.get('forma_id')
                 if not forma_id: raise ValueError('Forma de pagamento não informada.')
-                forma = FormaPgto.objects.filter(codigo=forma_id, vinc_emp=empresa).first()
+                forma = FormaPgto.objects.filter(codigo=forma_id, empresa=empresa).first()
                 if not forma: raise ValueError(f'Forma de pagamento {forma_id} não encontrada.')
                 fin = caixa.vinc_fil.financeiro
                 if (forma.tipo or '').strip().upper() == 'A PRAZO':
@@ -518,7 +518,7 @@ def finalizar_venda(request):
                 pode, motivo = cliente.pode_comprar_a_prazo(valor_a_prazo)
                 if not pode: return JsonResponse({'erro': [motivo]}, status=400)
             # 8. CRIA O PEDIDO
-            pedido = Pedido.objects.create(vinc_emp=empresa,vinc_fil=caixa.vinc_fil,caixa=caixa,cli=cliente,vendedor=vendedor,usuario=caixa.usuario,tabela_preco=tabela_preco,
+            pedido = Pedido.objects.create(empresa=empresa,vinc_fil=caixa.vinc_fil,caixa=caixa,cli=cliente,vendedor=vendedor,usuario=caixa.usuario,tabela_preco=tabela_preco,
                 dt_emi=timezone.localtime(timezone.now()),dt_fat=timezone.localtime(timezone.now()),tipo_operacao=tipo_operacao_global,pedido_origem=pedido_original,situacao='Aberto',
             )
             # 9. PROCESSA OS ITENS
@@ -589,7 +589,7 @@ def buscar_pedido_troca_devolucao(request):
                 erros.append("Informe o código do pedido.")
                 return JsonResponse({"sucesso": False, "erro": erros})
             # 🔥Otimizado: Trocamos "itens__devolucoes" por "itens" já que faremos a query direta no PedidoDevolucaoItem para evitar o conflito do Django
-            pedido = Pedido.objects.select_related("cli", "vinc_emp", "vinc_fil").prefetch_related("itens__produto").get(codigo=codigo, vinc_emp=empresa)
+            pedido = Pedido.objects.select_related("cli", "empresa", "vinc_fil").prefetch_related("itens__produto").get(codigo=codigo, empresa=empresa)
             if pedido.situacao != "Faturado":
                 erros.append("Somente pedidos faturados podem ser trocados ou devolvidos.")
                 return JsonResponse({"sucesso": False, "erro": erros})
@@ -639,7 +639,7 @@ def validar_itens_devolucao(request):
                 return JsonResponse({"sucesso": False, "erro": erros})
             # Busca o pedido original pelo CÓDIGO da empresa logada
             try:
-                pedido_original = Pedido.objects.get(codigo=codigo_pedido, vinc_emp=empresa)
+                pedido_original = Pedido.objects.get(codigo=codigo_pedido, empresa=empresa)
             except Pedido.DoesNotExist:
                 erros.append("Pedido original não encontrado nesta empresa.")
                 return JsonResponse({"sucesso": False, "erro": erros})
@@ -685,7 +685,7 @@ def gerar_pagamento_caixa(request):
             if not caixa_id:
                 erros.append("Caixa não informado")
                 return JsonResponse({"erro": erros}, status=400)
-            caixa = Caixa.objects.get(codigo=caixa_id, vinc_emp=empresa)
+            caixa = Caixa.objects.get(codigo=caixa_id, empresa=empresa)
             if caixa.situacao != "Aberto":
                 erros.append("Caixa fechado")
                 return JsonResponse({"erro": erros}, status=400)
@@ -709,7 +709,7 @@ def gerar_pagamento_caixa(request):
                     qr_code = result.get("qr_code")
                     if not txid or not qr_code: continue
                     pagamento = Pagamento.objects.create(
-                        vinc_emp=caixa.vinc_emp, content_type=ContentType.objects.get_for_model(caixa), object_id=caixa.codigo, forma_pgto=forma, valor=valor, txid=txid,
+                        empresa=caixa.empresa, content_type=ContentType.objects.get_for_model(caixa), object_id=caixa.codigo, forma_pgto=forma, valor=valor, txid=txid,
                         qr_code=qr_code, qr_base64=result.get("qr_base64"), gateway=forma.gateway, status="pendente"
                     )
                     pagamentos_gerados.append({"txid": pagamento.txid, "qr_code": pagamento.qr_code, "qr_base64": pagamento.qr_base64, "valor": str(pagamento.valor)})
@@ -731,7 +731,7 @@ def gerar_pagamento_caixa(request):
 @login_required
 def status_pagamento_caixa(request, caixa_id):
     try:
-        caixa = Caixa.objects.get(codigo=caixa_id, vinc_emp=request.user.empresa)
+        caixa = Caixa.objects.get(codigo=caixa_id, empresa=request.user.empresa)
         pagamentos = Pagamento.objects.filter(content_type=ContentType.objects.get_for_model(caixa), object_id=caixa.codigo)
         if not pagamentos.exists(): return JsonResponse({"status": "sem_pagamento"})
         # 🔥 se qualquer um ainda estiver pendente
@@ -744,7 +744,7 @@ def status_pagamento_caixa(request, caixa_id):
 @login_required
 def dados_fechamento_caixa(request, caixa_id):
     try:
-        caixa = Caixa.objects.get(codigo=caixa_id, vinc_emp=request.user.empresa)
+        caixa = Caixa.objects.get(codigo=caixa_id, empresa=request.user.empresa)
         if caixa.situacao != 'Aberto':
             return JsonResponse({'erro': 'Caixa já está fechado.'}, status=400)
         movs = caixa.movimentos.select_related('forma_pagamento').filter(situacao='Ativo')
@@ -780,7 +780,7 @@ def fechar_caixa(request, caixa_id):
             return JsonResponse({'erro': ['Nenhum fechamento informado.']}, status=400)
         with transaction.atomic():
             # 1. Busca e bloqueia o caixa
-            caixa = (Caixa.objects.select_for_update().select_related('terminal', 'vinc_fil').get(codigo=caixa_id,vinc_emp=empresa))
+            caixa = (Caixa.objects.select_for_update().select_related('terminal', 'vinc_fil').get(codigo=caixa_id,empresa=empresa))
             if caixa.situacao != 'Aberto':
                 return JsonResponse({'erro': ['Caixa já está fechado.']}, status=400)
             # 2. Processa os fechamentos
@@ -789,7 +789,7 @@ def fechar_caixa(request, caixa_id):
             for item in fechamentos:
                 forma_codigo = item.get('forma_codigo')
                 if not forma_codigo:continue
-                forma = FormaPgto.objects.get(codigo=forma_codigo,vinc_emp=empresa)
+                forma = FormaPgto.objects.get(codigo=forma_codigo,empresa=empresa)
                 valor_sistema = Decimal(str(item.get('valor_sistema', 0)))
                 valor_informado = Decimal(str(item.get('valor_informado', 0)))
                 diferenca = valor_informado - valor_sistema

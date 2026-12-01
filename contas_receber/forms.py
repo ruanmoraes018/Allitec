@@ -18,18 +18,18 @@ class ContaReceberForm(forms.ModelForm):
     observacao = forms.CharField(label='Observações', required=False, widget=forms.Textarea(attrs={'class': 'form-control form-control-sm border-dark-subtle text-uppercase', 'rows': 2}))
     class Meta:
         model = ContaReceber
-        exclude = ('tipo', 'vinc_emp', 'situacao', 'valor_pago', 'orcamento', 'pedido', 'forma_pgto', 'desconto', 'data_emissao', 'motivo')
+        exclude = ('tipo', 'empresa', 'situacao', 'valor_pago', 'orcamento', 'pedido', 'forma_pgto', 'desconto', 'data_emissao', 'motivo')
         widgets = {'data_vencimento': forms.TextInput(attrs={'class': 'form-control form-control-sm border-dark-subtle',}),}
     def __init__(self, *args, **kwargs):
         # Captura e remove a empresa dos kwargs de forma segura
         self.empresa = kwargs.pop('empresa', None)
         self.user = kwargs.pop('user', None)
         super().__init__(*args, **kwargs)
-        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'vinc_emp', None):
-            self.empresa = self.instance.vinc_emp
+        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'empresa', None):
+            self.empresa = self.instance.empresa
         if self.empresa:
-            clientes = Cliente.objects.filter(vinc_emp=self.empresa)
-            filiais = Filial.objects.filter(vinc_emp=self.empresa)
+            clientes = Cliente.objects.filter(empresa=self.empresa)
+            filiais = Filial.objects.filter(empresa=self.empresa)
             self.fields['cliente'].choices = [('', 'Escolha uma opção')] + [(str(c.codigo), c.fantasia.upper()) for c in clientes]
             self.fields['vinc_fil'].choices = [('', 'Escolha uma opção')] + [(str(f.codigo), f.fantasia.upper()) for f in filiais]
             if self.instance and self.instance.pk:
@@ -51,7 +51,7 @@ class ContaReceberForm(forms.ModelForm):
             # Se o usuário preencheu o campo, fazemos a conversão genérica
             if codigo:
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui o código string pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")

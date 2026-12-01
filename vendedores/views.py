@@ -30,7 +30,7 @@ def lista_vendedores(request):
     reg = request.GET.get('reg', '10')
     # Lista de vendedores filtrados
     empresa = request.user.empresa
-    vendedores = Vendedor.objects.filter(vinc_emp=empresa)
+    vendedores = Vendedor.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         vendedores = vendedores.filter(fantasia__icontains=norm_s).order_by('fantasia')
@@ -61,7 +61,7 @@ def lista_vendedores_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(fantasia__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(fantasia__icontains=termo_busca)
-        vendedores = Vendedor.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        vendedores = Vendedor.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{
             'id': vendedor.codigo, 'text': f"{vendedor.fantasia.upper()}", 'situacao': vendedor.situacao,
             'cpfCnpj': vendedor.cpf_cnpj, 'email': vendedor.email, 'tel': vendedor.tel, 'endereco': vendedor.endereco, 'cep': vendedor.cep, 'numero': vendedor.numero,
@@ -91,7 +91,7 @@ def add_vendedor(request):
     try:
         with transaction.atomic():
             v = form.save(commit=False)
-            v.vinc_emp = empresa
+            v.empresa = empresa
             v.save()
             registrar_log(request, "CRIAR", "Vendedor", v.fantasia,f"Adicionou o vendedor: {v.codigo} - {v.fantasia}",v.id, gerar_alteracoes(obj_novo=v))
             messages.success(request, 'Vendedor adicionado com sucesso!')
@@ -114,8 +114,8 @@ def add_vendedor(request):
 def att_vendedor(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    cli = get_object_or_404(Vendedor, codigo=codigo, vinc_emp=empresa)
-    it_old = Vendedor.objects.get(codigo=cli.codigo, vinc_emp=empresa)
+    cli = get_object_or_404(Vendedor, codigo=codigo, empresa=empresa)
+    it_old = Vendedor.objects.get(codigo=cli.codigo, empresa=empresa)
     form = VendedorForm(instance=cli, empresa=request.user.empresa)
     if not request.user.has_perm('vendedores.change_vendedor'):
         messages.info(request, 'Você não tem permissão para editar vendedores.')
@@ -158,7 +158,7 @@ def del_vendedor(request, codigo):
         return redirect('/vendedores/lista/')
     try:
         with transaction.atomic():
-            cli = get_object_or_404(Vendedor, codigo=codigo, vinc_emp=request.user.empresa)
+            cli = get_object_or_404(Vendedor, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Vendedor", cli.fantasia,f"Excluiu o vendedor: {cli.codigo} - {cli.fantasia}",cli.id, gerar_alteracoes(obj_antigo=cli))
             cli.delete()
             messages.success(request, 'Vendedor deletado com sucesso!')

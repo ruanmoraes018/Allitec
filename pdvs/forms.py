@@ -12,6 +12,6 @@ class PDVForm(forms.ModelForm):
     def __init__(self, *args, empresa=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         if empresa:
-            self.fields['vinc_fil'].queryset = Filial.objects.filter(vinc_emp=empresa)
+            self.fields['vinc_fil'].queryset = Filial.objects.filter(empresa=empresa)
             if not self.instance.pk and user and user.filial_user:
                 self.fields['vinc_fil'].initial = user.filial_user.pk

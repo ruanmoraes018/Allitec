@@ -24,7 +24,7 @@ def lista_bairros(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    bairros = Bairro.objects.filter(vinc_emp=empresa)
+    bairros = Bairro.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         bairros = bairros.filter(nome_bairro__icontains=norm_s).order_by('nome_bairro')
@@ -47,7 +47,7 @@ def lista_bairros_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome_bairro__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome_bairro__icontains=termo_busca)
-        bairros = Bairro.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        bairros = Bairro.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': bairro.codigo, 'text': f"{bairro.nome_bairro.upper()}"} for bairro in bairros]
         return JsonResponse({'results': results})
     except Exception as e:
@@ -73,12 +73,12 @@ def add_bairro(request):
         with transaction.atomic():
             nome = form.cleaned_data['nome_bairro'].strip().upper()
             # Verifica duplicata antes de salvar
-            if Bairro.objects.filter(nome_bairro=nome, vinc_emp=empresa).exists():
+            if Bairro.objects.filter(nome_bairro=nome, empresa=empresa).exists():
                 messages.warning(request, f'O bairro "{nome}" já está cadastrado.')
                 return render(request, 'bairros/add.html', {'form': form})
             b = form.save(commit=False)
             b.nome_bairro = nome
-            b.vinc_emp = empresa
+            b.empresa = empresa
             b.save()
             registrar_log(request, "CRIAR", "Bairro", b.nome_bairro, f"Adicionou o bairro: {b.codigo} - {b.nome_bairro}", b.id, gerar_alteracoes(obj_novo=b))
             messages.success(request, 'Bairro adicionado com sucesso!')
@@ -105,7 +105,7 @@ def add_bairro_ajax(request):
     try:
         with transaction.atomic():
             empresa = request.user.empresa
-            bairro, criado = Bairro.objects.get_or_create(nome_bairro=nome, vinc_emp=empresa)
+            bairro, criado = Bairro.objects.get_or_create(nome_bairro=nome, empresa=empresa)
             if criado:
                 registrar_log(request, "CRIAR", "Bairro", bairro.nome_bairro, f"Adicionou o bairro: {bairro.codigo} - {bairro.nome_bairro}", bairro.id, gerar_alteracoes(obj_novo=bairro))
             return JsonResponse({'id': bairro.codigo, 'nome': bairro.nome_bairro, 'criado': criado})
@@ -118,11 +118,11 @@ def add_bairro_ajax(request):
 def att_bairro(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    b = get_object_or_404(Bairro, codigo=codigo, vinc_emp=empresa)
+    b = get_object_or_404(Bairro, codigo=codigo, empresa=empresa)
     if not request.user.has_perm('bairros.change_bairro'):
         messages.info(request, 'Você não tem permissão para editar bairros.')
         return redirect('/bairros/lista/')
-    it_old = Bairro.objects.get(codigo=b.codigo, vinc_emp=empresa)
+    it_old = Bairro.objects.get(codigo=b.codigo, empresa=empresa)
     if request.method != 'POST':
         form = BairroForm(instance=b)
         return render(request, 'bairros/att.html', {'form': form, 'b': b, 'error_messages': error_messages})
@@ -137,7 +137,7 @@ def att_bairro(request, codigo):
             nome = form.cleaned_data['nome_bairro'].strip().upper()
             empresa = request.user.empresa
             # Verifica duplicata excluindo o próprio registro
-            if Bairro.objects.filter(nome_bairro=nome, vinc_emp=empresa).exclude(codigo=codigo).exists():
+            if Bairro.objects.filter(nome_bairro=nome, empresa=empresa).exclude(codigo=codigo).exists():
                 messages.warning(request, f'O bairro "{nome}" já está cadastrado.')
                 return render(request, 'bairros/att.html', {'form': form, 'b': b})
             form.nome_bairro = nome
@@ -168,7 +168,7 @@ def del_bairro(request, codigo):
         return redirect('/bairros/lista/')
     try:
         with transaction.atomic():
-            b = get_object_or_404(Bairro, codigo=codigo, vinc_emp=request.user.empresa)
+            b = get_object_or_404(Bairro, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Bairro", b.nome_bairro, f"Excluiu o bairro: {b.codigo} - {b.nome_bairro}", b.id, gerar_alteracoes(obj_antigo=b))
             b.delete()
             messages.success(request, 'Bairro deletado com sucesso!')

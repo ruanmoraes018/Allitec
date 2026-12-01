@@ -1,0 +1,280 @@
+
+<!DOCTYPE html>
+{% load static %}
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Relatório de Movimentações de Estoque</title>
+    <style>
+        @page {
+            size: A4 landscape;margin: 12mm 8mm 12mm 8mm;
+            @bottom-left {content: "ALLITEC SISTEMAS | MOVIMENTAÇÕES DE ESTOQUE";font-size: 8px;color: #64748b;}
+            @bottom-right {content: "Página " counter(page) " de " counter(pages);font-size: 8px;color: #64748b;}
+        }
+        * {box-sizing: border-box;}
+        body {font-family: Arial, Helvetica, sans-serif;color: #1e293b;font-size: 9px;margin: 0;}
+        /* CABEÇALHO */
+        .cabecalho {background: #364c94;color: #ffffff;padding: 18px 20px;border-radius: 7px;margin-bottom: 16px;}
+        .cabecalho table {width: 100%;border-collapse: collapse;}
+        .cabecalho td {vertical-align: top;}
+        .cabecalho h1 {font-size: 20px;margin: 0;font-weight: bold;letter-spacing: .4px;}
+        .empresa {font-size: 12px;font-weight: bold;color: #ffffff;margin-bottom: 7px;}
+        .tipo-relatorio {display: inline-block;margin-top: 6px;font-size: 9px;color: #bfdbfe;text-transform: uppercase;letter-spacing: 1px;}
+        .empresa-info {text-align: right;font-size: 9px;color: #cbd5e1;}
+        .linha-cabecalho {border-top: 1px solid #334155;margin-top: 13px;padding-top: 10px;}
+        /* SEÇÕES */
+        .secao-titulo {font-size: 11px;font-weight: bold;margin: 17px 0 8px;padding: 0 0 7px 9px;border-bottom: 1px solid #cbd5e1;border-left: 4px solid #2563eb;
+            color: #172554;text-transform: uppercase;letter-spacing: .4px;
+        }
+        .secao-descricao {font-size: 8px;color: #64748b;margin: -3px 0 9px 9px;}
+        /* FILTROS */
+        .filtros {width: 100%;border-collapse: collapse;margin-bottom: 16px;}
+        .filtros td {padding: 9px 10px;background: #f8fafc;border: 1px solid #e2e8f0;}
+        .filtro-label {display: block;font-size: 8px;color: #64748b;text-transform: uppercase;margin-bottom: 4px;font-weight: bold;}
+        .filtro-valor {font-size: 10px;font-weight: bold;color: #1e293b;}
+        /* INDICADORES */
+        .indicadores {width: 100%;border-collapse: separate;border-spacing: 8px 0;margin: 0 -8px 18px;}
+        .indicadores td {width: 20%;background: #ffffff;border: 1px solid #e2e8f0;border-left: 4px solid #64748b;padding: 12px 10px;vertical-align: middle;}
+        .indicadores td:nth-child(2) {border-left-color: #16a34a;}
+        .indicadores td:nth-child(3) {border-left-color: #dc2626;}
+        .indicadores td:nth-child(4) {border-left-color: #2563eb;}
+        .indicadores td:nth-child(5) {border-left-color: #7c3aed;}
+        .indicador-label {font-size: 8px;color: #64748b;text-transform: uppercase;letter-spacing: .4px;font-weight: bold;margin-bottom: 6px;}
+        .indicador-valor {font-size: 16px;font-weight: bold;color: #172554;}
+        .verde {color: #15803d;}
+        .vermelho {color: #b42318;}
+        .azul {color: #2563eb;}
+        .roxo {color: #7c3aed;}
+        /* TABELA */
+        table.tabela {width: 100%;border-collapse: collapse;table-layout: auto;margin-top: 8px;}
+        table.tabela thead {display: table-header-group;}
+        table.tabela th {background: #1e293b;color: #ffffff;font-size: 7.5px;text-transform: uppercase;letter-spacing: .3px;padding: 8px 4px;text-align: left;
+            border: 1px solid #1e293b;
+        }
+        table.tabela tbody td {border-bottom: 1px solid #e2e8f0;padding: 6px 4px;vertical-align: middle;font-size: 7.5px;}
+        table.tabela tbody tr:nth-child(even) {background: #f8fafc;}
+        .produto {font-weight: bold;color: #0f172a;}
+        .codigo {color: #475569;font-weight: bold;white-space: nowrap;}
+        .quantidade {font-weight: bold;text-align: right;white-space: nowrap;}
+        .saldo {text-align: right;white-space: nowrap;}
+        .tipo {font-size: 7px;font-weight: bold;white-space: nowrap;text-transform: uppercase;}
+        .tipo-entrada {color: #15803d;}
+        .tipo-saida {color: #b42318;}
+        .tipo-ajuste {color: #2563eb;}
+        .tipo-transferencia {color: #7c3aed;}
+        .descricao {color: #64748b;font-size: 7px;}
+        .data {white-space: nowrap;color: #475569;}
+        .usuario {color: #475569;}
+        /* VAZIO */
+        .vazio {text-align: center;padding: 30px;color: #64748b;border: 1px solid #e2e8f0;background: #f8fafc;}
+        /* RESUMO FINAL */
+        .rodape-resumo {margin-top: 14px;border: 1px solid #e2e8f0;background: #f8fafc;padding: 11px 12px;}
+        .rodape-resumo table {width: 100%;border-collapse: collapse;}
+        .rodape-resumo td {padding: 4px 5px;font-size: 8px;}
+        .resumo-label {color: #64748b;font-weight: bold;}
+        .resumo-valor {color: #172554;font-weight: bold;}
+        /* RODAPÉ */
+        .rodape {border-top: 1px solid #e2e8f0;padding-top: 9px;margin-top: 16px;color: #64748b;font-size: 8px;}
+        .rodape strong {color: #172554;}
+        .quebra {page-break-inside: avoid;}
+    </style>
+</head>
+<body>
+    <!-- CABEÇALHO -->
+    <div class="cabecalho">
+        <table>
+            <tr>
+                <td>
+                    <h1>RELATÓRIO DE MOVIMENTAÇÕES DE ESTOQUE</h1>
+                    <div class="tipo-relatorio">HISTÓRICO DE ENTRADAS, SAÍDAS, AJUSTES E TRANSFERÊNCIAS</div>
+                </td>
+                <td class="empresa-info">
+                    <strong style="font-size: 12px; color: #ffffff;">ALLITEC SISTEMAS</strong>
+                    <br>
+                    <span>Gestão e controle de estoque</span>
+                </td>
+            </tr>
+        </table>
+        <div class="linha-cabecalho">
+            <table>
+                <tr>
+                    <td style="width: 60%;">
+                        <span style="color: #94a3b8;">Emitido por:</span>
+                        <strong>{{ request.user.first_name|default:request.user.username }}</strong>
+                    </td>
+                    <td style="text-align: right;">
+                        <span style="color: #94a3b8;">Período:</span>
+                        <strong>{{ data_inicial|date:"d/m/Y" }} a {{ data_final|date:"d/m/Y" }}</strong>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+    <!-- FILTROS -->
+    <div class="secao-titulo">Parâmetros da consulta</div>
+    <table class="filtros">
+        <tr>
+            <td width="25%">
+                <div class="filtro-label">Data inicial</div>
+                <div class="filtro-valor">
+                    {% if data_inicial %}
+                        {{ data_inicial|date:"d/m/Y" }}
+                    {% else %}
+                        Não informada
+                    {% endif %}
+                </div>
+            </td>
+            <td width="25%">
+                <div class="filtro-label">Data final</div>
+                <div class="filtro-valor">
+                    {% if data_final %}
+                        {{ data_final|date:"d/m/Y" }}
+                    {% else %}
+                        Não informada
+                    {% endif %}
+                </div>
+            </td>
+            <td width="25%">
+                <div class="filtro-label">Filial</div>
+                <div class="filtro-valor">{{ descricao_filial|default:"Todas" }}</div>
+            </td>
+            <td width="25%">
+                <div class="filtro-label">Estoque</div>
+                <div class="filtro-valor">{{ descricao_estoque|default:"Todos" }}</div>
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2">
+                <div class="filtro-label">Tipo de movimentação</div>
+                <div class="filtro-valor">{{ descricao_tipo|default:"Todos os tipos" }}</div>
+            </td>
+            <td colspan="2">
+                <div class="filtro-label">Produto</div>
+                <div class="filtro-valor">
+                    {% if produto_filtro %}
+                        {{ produto_filtro }}
+                    {% else %}
+                        Todos os produtos
+                    {% endif %}
+                </div>
+            </td>
+        </tr>
+    </table>
+    <!-- INDICADORES -->
+    <div class="secao-titulo">Resumo das movimentações</div>
+    <div class="secao-descricao">Consolidado de movimentações realizadas no período selecionado.</div>
+    <table class="indicadores">
+        <tr>
+            <td>
+                <div class="indicador-label">Movimentações</div>
+                <div class="indicador-valor">{{ resumo.total_movimentacoes }}</div>
+            </td>
+            <td>
+                <div class="indicador-label">Entradas</div>
+                <div class="indicador-valor verde">{{ resumo.total_entradas|floatformat:3 }}</div>
+            </td>
+            <td>
+                <div class="indicador-label">Saídas</div>
+                <div class="indicador-valor vermelho">{{ resumo.total_saidas|floatformat:3 }}</div>
+            </td>
+            <td>
+                <div class="indicador-label">Ajustes</div>
+                <div class="indicador-valor azul">{{ resumo.total_ajustes|floatformat:3 }}</div>
+            </td>
+            <td>
+                <div class="indicador-label">Transferências</div>
+                <div class="indicador-valor roxo">{{ resumo.total_transferencias|floatformat:3 }}</div>
+            </td>
+        </tr>
+    </table>
+    <!-- DETALHAMENTO -->
+    <div class="secao-titulo">Detalhamento das movimentações</div>
+    <div class="secao-descricao">Histórico cronológico das operações realizadas no estoque.</div>
+    <table class="tabela">
+        <thead>
+            <tr>
+                <th style="width: 8%;">Data/Hora</th>
+                <th style="width: 5%;">Filial</th>
+                <th style="width: 5%;">Estoque</th>
+                <th style="width: 7%;">Código</th>
+                <th style="width: 19%;">Descrição</th>
+                <th style="width: 5%;">Tipo</th>
+                <th style="width: 8%; text-align:right;">Quantidade</th>
+                <th style="width: 8%; text-align:right;">Saldo anterior</th>
+                <th style="width: 10%; text-align:right;">Saldo posterior</th>
+                <th style="width: 9%;">Usuário</th>
+                <th style="width: 16%;">Descrição</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in movimentacoes %}
+            <tr>
+                <td class="data">{{ m.data_hora|date:"d/m/Y H:i:s" }}</td>
+                <td>{% if m.estoque.filial %}{{ m.estoque.filial.fantasia }}{% else %}—{% endif %}</td>
+                <td>{{ m.estoque.descricao }}</td>
+                <td class="codigo">{{ m.produto.codigo }}</td>
+                <td class="produto">{{ m.produto.desc_prod }}</td>
+                <td>
+                    {% if m.tipo == 'ENTRADA' %}
+                        <span class="tipo tipo-entrada">ENTRADA</span>
+                    {% elif m.tipo == 'SAIDA' %}
+                        <span class="tipo tipo-saida">SAÍDA</span>
+                    {% elif m.tipo == 'AJUSTE' %}
+                        <span class="tipo tipo-ajuste">AJUSTE</span>
+                    {% elif m.tipo == 'TRANSFERENCIA' %}
+                        <span class="tipo tipo-transferencia">TRANSFERÊNCIA</span>
+                    {% else %}
+                        {{ m.tipo }}
+                    {% endif %}
+                </td>
+                <td class="quantidade">{{ m.quantidade|floatformat:3 }}</td>
+                <td class="saldo">{{ m.saldo_anterior|floatformat:3 }}</td>
+                <td class="saldo">{{ m.saldo_posterior|floatformat:3 }}</td>
+                <td class="usuario">
+                    {% if m.usuario %}
+                        {{ m.usuario.first_name|default:m.usuario.username }}
+                    {% else %}
+                        Sistema
+                    {% endif %}
+                </td>
+                <td class="descricao">{{ m.descricao|default:"—" }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="11">
+                    <div class="vazio">Nenhuma movimentação encontrada para os filtros informados.</div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <!-- RESUMO FINAL -->
+    <div class="rodape-resumo">
+        <table>
+            <tr>
+                <td width="25%">
+                    <span class="resumo-label">Total de registros:</span>
+                    <span class="resumo-valor">{{ resumo.total_movimentacoes }}</span>
+                </td>
+                <td width="25%">
+                    <span class="resumo-label">Total de entradas:</span>
+                    <span class="verde resumo-valor">{{ resumo.total_entradas|floatformat:3 }}</span>
+                </td>
+                <td width="25%">
+                    <span class="resumo-label">Total de saídas:</span>
+                    <span class="vermelho resumo-valor">{{ resumo.total_saidas|floatformat:3 }}</span>
+                </td>
+                <td width="25%">
+                    <span class="resumo-label">Transferências:</span>
+                    <span class="roxo resumo-valor">{{ resumo.total_transferencias|floatformat:3 }}</span>
+                </td>
+            </tr>
+        </table>
+    </div>
+    <!-- RODAPÉ -->
+    <div class="rodape">
+        <strong>Allitec Sistemas</strong> — Relatório de Movimentações de Estoque
+        <div style="margin-top: 5px; color: #94a3b8;">Documento gerado automaticamente pelo sistema. Os registros apresentados correspondem aos filtros aplicados na consulta.</div>
+    </div>
+</body>
+</html>

@@ -5,7 +5,7 @@ import json
 
 class GrupoRegraProduto(models.Model):
     cod_local = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey("empresas.Empresa", on_delete=models.CASCADE, related_name="grupos_regras_produto")
+    empresa = models.ForeignKey("empresas.Empresa", on_delete=models.CASCADE, related_name="grupos_regras_produto")
     codigo = models.CharField(max_length=50)
     descricao = models.CharField(max_length=100)
     ordem = models.PositiveIntegerField(default=0)
@@ -14,7 +14,7 @@ class GrupoRegraProduto(models.Model):
     class Meta:
         ordering = ["ordem", "codigo"]
         constraints = [
-            models.UniqueConstraint(fields=["vinc_emp", "codigo"], name="unique_grupo_regra_empresa")
+            models.UniqueConstraint(fields=["empresa", "codigo"], name="unique_grupo_regra_empresa")
         ]
 
     def __str__(self):
@@ -23,9 +23,9 @@ class GrupoRegraProduto(models.Model):
     def save(self,*args,**kwargs):
         self.codigo = self.codigo.strip().upper()
         self.descricao = self.descricao.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.cod_local:
+        if self._state.adding and self.empresa_id and not self.cod_local:
             with transaction.atomic():
-                ult = (GrupoRegraProduto.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(cod_local__max=models.Max('cod_local'))['cod_local__max'] or 0)
+                ult = (GrupoRegraProduto.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(cod_local__max=models.Max('cod_local'))['cod_local__max'] or 0)
                 self.cod_local = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -38,7 +38,7 @@ class RegraProduto(models.Model):
         ADICIONAL = "ADICIONAL", "Adicionar Item"
         VALIDACAO = "VALIDACAO", "Validação"
     cod_local = models.PositiveIntegerField(blank=True, null=True)
-    vinc_emp = models.ForeignKey("empresas.Empresa", on_delete=models.CASCADE, related_name="regras_produto")
+    empresa = models.ForeignKey("empresas.Empresa", on_delete=models.CASCADE, related_name="regras_produto")
     grupo = models.ForeignKey(GrupoRegraProduto, on_delete=models.PROTECT, related_name="regras", null=True, blank=True)
     codigo = models.CharField(max_length=50)
     descricao = models.CharField(max_length=150)
@@ -56,17 +56,17 @@ class RegraProduto(models.Model):
 
     class Meta:
         ordering = ["grupo", "ordem", "codigo"]
-        indexes = [models.Index(fields=["vinc_emp"]), models.Index(fields=["grupo"]),]
+        indexes = [models.Index(fields=["empresa"]), models.Index(fields=["grupo"]),]
         constraints = [
-            models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_regra_por_empresa'),
-            models.UniqueConstraint(fields=['cod_local', 'vinc_emp'], name='unique_cod_local_regra_empresa')
+            models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_regra_por_empresa'),
+            models.UniqueConstraint(fields=['cod_local', 'empresa'], name='unique_cod_local_regra_empresa')
         ]
     def save(self,*args,**kwargs):
         self.codigo=self.codigo.strip().upper()
         self.descricao=self.descricao.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.cod_local:
+        if self._state.adding and self.empresa_id and not self.cod_local:
             with transaction.atomic():
-                ult = (RegraProduto.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(models.Max('cod_local'))['cod_local__max'] or 0)
+                ult = (RegraProduto.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(models.Max('cod_local'))['cod_local__max'] or 0)
                 self.cod_local = ult + 1
                 super().save(*args, **kwargs)
             return

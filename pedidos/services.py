@@ -25,7 +25,7 @@ def finalizar_pedido(pedido, formas=None, parcelas=None, parcial=False, request=
     # 🔥 FORMAS DE PAGAMENTO
     if formas:
         for f in formas:
-            forma = FormaPgto.objects.get(codigo=f["forma"], vinc_emp=pedido.vinc_emp)
+            forma = FormaPgto.objects.get(codigo=f["forma"], empresa=pedido.empresa)
             PedidoFormaPgto.objects.create(pedido=pedido, forma_pgto=forma, valor=f["valor"])
     # 🔥 CONTAS A RECEBER
     if parcelas:
@@ -43,7 +43,7 @@ def finalizar_pedido(pedido, formas=None, parcelas=None, parcial=False, request=
                 except ValueError: data_vencimento = None  # ou escolha outra estratégia
             numero_preview = str(p.get("numero"))
             sufixo = numero_preview.split("/", 1)[1]
-            ContaReceber.objects.create(data_emissao=p.get("data_emissao"),vinc_emp=pedido.vinc_emp,vinc_fil=pedido.vinc_fil,cliente=pedido.cli,pedido=pedido,
+            ContaReceber.objects.create(data_emissao=p.get("data_emissao"),empresa=pedido.empresa,vinc_fil=pedido.vinc_fil,cliente=pedido.cli,pedido=pedido,
                 forma_pgto_id=p.get("forma"), num_conta=f"P-{pedido.codigo}/{len(parcelas):02d}-{sufixo}", valor=Decimal(str(p.get("valor"))), data_vencimento=data_vencimento,
                 situacao="Aberta",
             )

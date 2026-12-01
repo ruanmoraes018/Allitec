@@ -1,0 +1,478 @@
+
+<!DOCTYPE html>
+{% load custom_filters %}
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Relatório de Produtos sem Movimentação</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            color: #222;
+            font-size: 9px;
+        }
+
+        .cabecalho {
+            border-bottom: 2px solid #222;
+            padding-bottom: 10px;
+            margin-bottom: 14px;
+        }
+
+        .empresa {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .cabecalho h1 {
+            font-size: 18px;
+            margin: 0 0 5px;
+            text-transform: uppercase;
+        }
+
+        .subtitulo {
+            color: #666;
+            font-size: 9px;
+            margin-top: 4px;
+        }
+
+        .filtros {
+            margin-bottom: 12px;
+            padding: 8px;
+            background: #f2f2f2;
+            border: 1px solid #ddd;
+        }
+
+        .indicadores {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 6px 0;
+            margin: 0 -6px 14px;
+        }
+
+        .indicadores td {
+            width: 25%;
+            border: 1px solid #ccc;
+            padding: 9px;
+            vertical-align: middle;
+        }
+
+        .indicador-label {
+            font-size: 8px;
+            color: #666;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+
+        .indicador-valor {
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .vermelho {
+            color: #b42318;
+        }
+
+        .laranja {
+            color: #b54708;
+        }
+
+        .azul {
+            color: #175cd3;
+        }
+
+        .secao-titulo {
+            font-size: 11px;
+            font-weight: bold;
+            margin: 14px 0 7px;
+            border-bottom: 1px solid #ccc;
+            padding-bottom: 5px;
+            text-transform: uppercase;
+        }
+
+        table.dados {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+        }
+
+        table.dados th {
+            background: #292929;
+            color: white;
+            padding: 7px 5px;
+            text-align: left;
+            font-size: 8px;
+        }
+
+        table.dados td {
+            border-bottom: 1px solid #ddd;
+            padding: 6px 5px;
+            font-size: 8px;
+            vertical-align: middle;
+        }
+
+        table.dados tbody tr:nth-child(even) {
+            background: #f7f7f7;
+        }
+
+        .centro {
+            text-align: center !important;
+        }
+
+        .direita {
+            text-align: right !important;
+        }
+
+        .critico {
+            color: #b42318;
+            font-weight: bold;
+        }
+
+        .nunca {
+            color: #b42318;
+            font-weight: bold;
+        }
+
+        .parado {
+            color: #b54708;
+            font-weight: bold;
+        }
+
+        .total {
+            background: #eee !important;
+            font-weight: bold;
+        }
+
+        .sem-registros {
+            text-align: center;
+            padding: 25px;
+            color: #777;
+            border: 1px solid #ddd;
+        }
+
+        .badge-nunca {
+            color: #b42318;
+            font-weight: bold;
+        }
+
+        .badge-parado {
+            color: #b54708;
+            font-weight: bold;
+        }
+
+        .rodape {
+            margin-top: 15px;
+            border-top: 1px solid #ccc;
+            padding-top: 7px;
+            font-size: 8px;
+            color: #666;
+        }
+
+        .grupo-titulo {
+            font-weight: bold;
+            background: #e9e9e9;
+        }
+
+        .quebra {
+            page-break-inside: avoid;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- CABEÇALHO -->
+    <div class="cabecalho">
+
+        <div class="empresa">
+            {{ empresa }}
+        </div>
+
+        <h1>Relatório de Produtos sem Movimentação</h1>
+
+        <div class="subtitulo">
+            Produtos sem movimentação de estoque há {{ dias }} dias ou mais.
+        </div>
+
+        <div class="subtitulo">
+            Data de emissão: {% now "d/m/Y H:i" %}
+            &nbsp; | &nbsp;
+            Data de referência:
+            {{ data_limite|date:"d/m/Y" }}
+        </div>
+
+    </div>
+
+    <!-- FILTROS -->
+    <div class="filtros">
+
+        <strong>Filtros aplicados:</strong>
+
+        &nbsp; Filial:
+        {{ filial_selecionada.fantasia|default:"Todas" }}
+
+        &nbsp; | Estoque:
+        {{ estoque_selecionado.descricao|default:"Todos" }}
+
+        &nbsp; | Grupo:
+        {{ grupo_selecionado.nome_grupo|default:"Todos" }}
+
+        &nbsp; | Período:
+        {{ dias }} dias
+
+    </div>
+
+    <!-- INDICADORES -->
+    <table class="indicadores">
+        <tr>
+
+            <td>
+                <div class="indicador-label">
+                    Produtos sem movimentação
+                </div>
+
+                <div class="indicador-valor vermelho">
+                    {{ quantidade_produtos }}
+                </div>
+            </td>
+
+            <td>
+                <div class="indicador-label">
+                    Nunca movimentados
+                </div>
+
+                <div class="indicador-valor vermelho">
+                    {{ quantidade_nunca_movimentados }}
+                </div>
+            </td>
+
+            <td>
+                <div class="indicador-label">
+                    Parados no período
+                </div>
+
+                <div class="indicador-valor laranja">
+                    {{ quantidade_sem_movimentacao }}
+                </div>
+            </td>
+
+            <td>
+                <div class="indicador-label">
+                    Valor total parado
+                </div>
+
+                <div class="indicador-valor">
+                    R$ {{ total_valor_parado|floatformat:2 }}
+                </div>
+            </td>
+
+        </tr>
+    </table>
+
+    <!-- TABELA PRINCIPAL -->
+    <div class="secao-titulo">
+        Relação de produtos sem movimentação
+    </div>
+
+    {% if itens %}
+
+    <table class="dados">
+
+        <thead>
+            <tr>
+                <th width="5%">Código</th>
+                <th width="19%">Produto</th>
+                <th width="10%">Grupo</th>
+                <th width="10%">Filial</th>
+                <th width="10%">Estoque</th>
+                <th width="5%" class="centro">Un.</th>
+                <th width="7%" class="direita">Saldo</th>
+                <th width="9%">Última movimentação</th>
+                <th width="9%">Tipo</th>
+                <th width="6%" class="centro">Dias parado</th>
+                <th width="10%" class="direita">Valor parado</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            {% for item in itens %}
+
+            <tr>
+
+                <td>
+                    {{ item.codigo }}
+                </td>
+
+                <td>
+                    {{ item.descricao }}
+                </td>
+
+                <td>
+                    {{ item.grupo }}
+                </td>
+
+                <td>
+                    {{ item.filial }}
+                </td>
+
+                <td>
+                    {{ item.estoque }}
+                </td>
+
+                <td class="centro">
+                    {{ item.unidade }}
+                </td>
+
+                <td class="direita">
+                    {{ item.quantidade|floatformat:3 }}
+                </td>
+
+                <td>
+                    {% if item.ultima_movimentacao %}
+                        {{ item.ultima_movimentacao|date:"d/m/Y H:i" }}
+                    {% else %}
+                        <span class="nunca">Nunca</span>
+                    {% endif %}
+                </td>
+
+                <td>
+                    {% if item.tipo_ultima_movimentacao != '-' %}
+                        {{ item.tipo_ultima_movimentacao }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+
+                <td class="centro">
+
+                    {% if item.dias_sem_movimentacao != None %}
+                        <span class="parado">
+                            {{ item.dias_sem_movimentacao }}
+                        </span>
+                    {% else %}
+                        <span class="nunca">-</span>
+                    {% endif %}
+
+                </td>
+
+                <td class="direita">
+                    R$ {{ item.valor_total|floatformat:2 }}
+                </td>
+
+            </tr>
+
+            {% endfor %}
+
+        </tbody>
+
+        <tfoot>
+
+            <tr class="total">
+
+                <td colspan="6">
+                    TOTAL
+                </td>
+
+                <td class="direita">
+                    {{ total_quantidade|floatformat:3 }}
+                </td>
+
+                <td colspan="3">
+                    {{ quantidade_produtos }} registros
+                </td>
+
+                <td class="direita">
+                    R$ {{ total_valor_parado|floatformat:2 }}
+                </td>
+
+            </tr>
+
+        </tfoot>
+
+    </table>
+
+    {% else %}
+
+    <div class="sem-registros">
+        Nenhum produto sem movimentação foi encontrado
+        para os filtros e período selecionados.
+    </div>
+
+    {% endif %}
+
+    <!-- RESUMO POR GRUPO -->
+    {% if grupos_totais %}
+
+    <div class="secao-titulo">
+        Resumo por grupo
+    </div>
+
+    <table class="dados">
+
+        <thead>
+            <tr>
+                <th width="40%">Grupo</th>
+                <th width="20%" class="centro">Produtos parados</th>
+                <th width="20%" class="direita">Quantidade em estoque</th>
+                <th width="20%" class="direita">Valor parado</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            {% for grupo in grupos_totais %}
+
+            <tr>
+
+                <td>
+                    {{ grupo.grupo }}
+                </td>
+
+                <td class="centro">
+                    {{ grupo.quantidade_produtos }}
+                </td>
+
+                <td class="direita">
+                    {{ grupo.quantidade|floatformat:3 }}
+                </td>
+
+                <td class="direita">
+                    R$ {{ grupo.valor_total|floatformat:2 }}
+                </td>
+
+            </tr>
+
+            {% endfor %}
+
+        </tbody>
+
+    </table>
+
+    {% endif %}
+
+    <!-- RODAPÉ -->
+    <div class="rodape">
+
+        <strong>Allitec Sistemas</strong>
+        — Relatório de Produtos sem Movimentação
+
+        <div style="margin-top: 4px;">
+            O valor parado representa a quantidade atual em estoque
+            multiplicada pelo custo de compra cadastrado no produto.
+        </div>
+
+        <div style="margin-top: 3px;">
+            Produtos classificados como "Nunca" não possuem histórico
+            de movimentação no estoque consultado.
+        </div>
+
+    </div>
+
+</body>
+</html>

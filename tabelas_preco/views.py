@@ -23,7 +23,7 @@ def lista_tabelas_preco(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    tabelas_preco = TabelaPreco.objects.filter(vinc_emp=empresa)
+    tabelas_preco = TabelaPreco.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         tabelas_preco = tabelas_preco.filter(descricao__icontains=norm_s).order_by('descricao')
@@ -46,7 +46,7 @@ def lista_tabelas_preco_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(descricao__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(descricao__icontains=termo_busca)
-        tabelas_preco = TabelaPreco.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        tabelas_preco = TabelaPreco.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': tabela_preco.codigo, 'text': f"{tabela_preco.descricao.upper()}"} for tabela_preco in tabelas_preco]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -55,7 +55,7 @@ def lista_tabelas_preco_ajax(request):
 def get_tabela_preco(request):
     tabela_id = request.GET.get("id")
     try:
-        tabela = TabelaPreco.objects.get(codigo=tabela_id, vinc_emp=request.user.empresa)
+        tabela = TabelaPreco.objects.get(codigo=tabela_id, empresa=request.user.empresa)
         return JsonResponse({"id": tabela.codigo, "descricao": tabela.descricao, "margem": tabela.margem})
     except TabelaPreco.DoesNotExist: return JsonResponse({"error": "Tabela não encontrada"}, status=404)
 
@@ -78,7 +78,7 @@ def add_tabelas_preco(request):
     try:
         with transaction.atomic():
             c = form.save(commit=False)
-            c.vinc_emp = empresa
+            c.empresa = empresa
             c.save()
             registrar_log(
                 request, "CRIAR", "Tabela de Preço", c.descricao,
@@ -104,8 +104,8 @@ def add_tabelas_preco(request):
 @login_required
 def att_tabelas_preco(request, codigo):
     error_messages = []
-    c = get_object_or_404(TabelaPreco, codigo=codigo, vinc_emp=request.user.empresa)
-    it_old = TabelaPreco.objects.get(codigo=c.codigo, vinc_emp=request.user.empresa)
+    c = get_object_or_404(TabelaPreco, codigo=codigo, empresa=request.user.empresa)
+    it_old = TabelaPreco.objects.get(codigo=c.codigo, empresa=request.user.empresa)
     if not request.user.has_perm('tabelas_preco.change_tabelapreco'):
         messages.info(request, 'Você não tem permissão para editar tabelas de preço.')
         return redirect('/tabelas_preco/lista/')
@@ -152,7 +152,7 @@ def del_tabelas_preco(request, codigo):
         return redirect('/tabelas_preco/lista/')
     try:
         with transaction.atomic():
-            c = get_object_or_404(TabelaPreco, codigo=codigo, vinc_emp=request.user.empresa)
+            c = get_object_or_404(TabelaPreco, codigo=codigo, empresa=request.user.empresa)
             registrar_log(
                 request, "EXCLUIR", "Tabela de Preço", c.descricao,
                 f"Excluiu a tabela de preço: {c.codigo} - {c.descricao}",

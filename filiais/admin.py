@@ -48,7 +48,7 @@ class BancoInline(admin.TabularInline):
 class RegraInline(admin.TabularInline):
     model = RegraProduto
     extra = 0
-    fields = ('codigo', 'descricao', 'tipo', 'vinc_emp')
+    fields = ('codigo', 'descricao', 'tipo', 'empresa')
     show_change_link = True
 
 class ClienteInline(admin.TabularInline):
@@ -73,19 +73,19 @@ class TecnicoInline(admin.TabularInline):
 class CidadeInline(admin.TabularInline):
     model = Cidade
     extra = 0
-    fields = ('nome_cidade', 'vinc_emp')
+    fields = ('nome_cidade', 'empresa')
     show_change_link = True
 
 class MarcaInline(admin.TabularInline):
     model = Marca
     extra = 0
-    fields = ('nome_marca', 'vinc_emp')
+    fields = ('nome_marca', 'empresa')
     show_change_link = True
 
 class EstadoInline(admin.TabularInline):
     model = Estado
     extra = 0
-    fields = ('nome_estado', 'vinc_emp')
+    fields = ('nome_estado', 'empresa')
     show_change_link = True
 
 class GrupoInline(admin.TabularInline):
@@ -116,7 +116,7 @@ class TabelaPrecoInline(admin.TabularInline):
 class BairroInline(admin.TabularInline):
     model = Bairro
     extra = 0
-    fields = ('nome_bairro', 'vinc_emp')
+    fields = ('nome_bairro', 'empresa')
     show_change_link = True
 
 class EntradaInline(admin.TabularInline):
@@ -181,15 +181,15 @@ class ProdutoAdmin(admin.ModelAdmin):
     search_fields = ('desc_prod', 'id',)
 @admin.register(Cidade)
 class CidadeAdmin(admin.ModelAdmin):
-    search_fields = ('nome_cidade', 'vinc_emp',)
+    search_fields = ('nome_cidade', 'empresa',)
 
 @admin.register(Bairro)
 class BairroAdmin(admin.ModelAdmin):
-    search_fields = ('nome_bairro', 'vinc_emp',)
+    search_fields = ('nome_bairro', 'empresa',)
 
 @admin.register(Entrada)
 class EntradaAdmin(admin.ModelAdmin):
-    list_display = ('fornecedor', 'numeracao', 'dt_emi', 'total', 'vinc_emp')
+    list_display = ('fornecedor', 'numeracao', 'dt_emi', 'total', 'empresa')
     search_fields = ('fornecedor', 'numeracao', 'dt_emi', 'total')
 
 @admin.register(Contrato)

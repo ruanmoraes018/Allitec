@@ -50,7 +50,7 @@ class OrcamentoForm(forms.ModelForm):
     prioridade = forms.ChoiceField(label="Prioridade", choices=[('Normal', 'Normal'),('Alta', 'Alta'),('Urgente', 'Urgente')], widget=forms.Select(attrs={'class': f'{s}'}))
     class Meta:
         model = Orcamento
-        exclude = ('motivo', 'dt_fat', 'vinc_emp', 'situacao', 'status', 'status_pagamento', 'ocasiao', 'num_orcamento', 'subtotal', 'total')
+        exclude = ('motivo', 'dt_fat', 'empresa', 'situacao', 'status', 'status_pagamento', 'ocasiao', 'num_orcamento', 'subtotal', 'total')
     def __init__(self, *args, **kwargs):
         self.empresa = kwargs.pop('empresa', None)
         self.user = kwargs.pop('user', None)
@@ -59,14 +59,14 @@ class OrcamentoForm(forms.ModelForm):
         self.helper = FormHelper()
         self.helper.form_tag = False
         self.helper.layout = Layout(Field('cli', wrapper_class=''), Field('fornecedor', wrapper_class=''), Field('tabela_preco', wrapper_class=''), Field('obs_cli', wrapper_class=''),)
-        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'vinc_emp', None):
-            self.empresa = self.instance.vinc_emp
+        if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'empresa', None):
+            self.empresa = self.instance.empresa
         if self.empresa:
-            clientes = Cliente.objects.filter(vinc_emp=self.empresa)
-            tabelas = TabelaPreco.objects.filter(vinc_emp=self.empresa)
-            filiais = Filial.objects.filter(vinc_emp=self.empresa)
-            tecnicos = Tecnico.objects.filter(vinc_emp=self.empresa)
-            fornecedores = Fornecedor.objects.filter(vinc_emp=self.empresa)
+            clientes = Cliente.objects.filter(empresa=self.empresa)
+            tabelas = TabelaPreco.objects.filter(empresa=self.empresa)
+            filiais = Filial.objects.filter(empresa=self.empresa)
+            tecnicos = Tecnico.objects.filter(empresa=self.empresa)
+            fornecedores = Fornecedor.objects.filter(empresa=self.empresa)
             self.fields['cli'].choices = [('', 'Escolha uma opção')] + [(str(c.codigo), c.fantasia.upper()) for c in clientes]
             self.fields['tabela_preco'].choices = [('', 'Escolha uma opção')] + [(str(t.codigo), t.descricao.upper()) for t in tabelas]
             self.fields['vinc_fil'].choices = [('', 'Escolha uma opção')] + [(str(f.codigo), f.fantasia.upper()) for f in filiais]
@@ -91,7 +91,7 @@ class OrcamentoForm(forms.ModelForm):
                     self.initial['tabela_preco'] = str(self.user.filial_user.tb_preco.codigo)
                     self.initial['fornecedor'] = str(self.user.filial_user.orcamento_porta.forn_p.codigo)
             # --- FORMAS DE PAGAMENTO ---
-            qs_formas = FormaPgto.objects.filter(vinc_emp=self.empresa, situacao='Ativo')
+            qs_formas = FormaPgto.objects.filter(empresa=self.empresa, situacao='Ativo')
             tabela = getattr(self.instance, 'tabela_preco', None)
             if tabela:
                 tipo_plano = getattr(tabela, 'tipo', '').lower()
@@ -126,7 +126,7 @@ class OrcamentoForm(forms.ModelForm):
             # Se o usuário preencheu o campo, fazemos a conversão genérica
             if codigo:
                 try:
-                    objeto_real = model_classe.objects.get(codigo=codigo, vinc_emp=self.empresa)
+                    objeto_real = model_classe.objects.get(codigo=codigo, empresa=self.empresa)
                     cleaned_data[nome_campo] = objeto_real  # Substitui o código string pelo objeto do banco
                 except model_classe.DoesNotExist:
                     self.add_error(nome_campo, f"{nome_exibicao} inválido(a) para esta empresa.")

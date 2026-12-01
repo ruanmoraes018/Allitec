@@ -24,7 +24,7 @@ def lista_grupos(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    grupos = Grupo.objects.filter(vinc_emp=empresa)
+    grupos = Grupo.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         grupos = grupos.filter(nome_grupo__icontains=norm_s).order_by('nome_grupo')
@@ -47,7 +47,7 @@ def lista_grupos_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome_grupo__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome_grupo__icontains=termo_busca)
-        grupos = Grupo.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        grupos = Grupo.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': grupo.codigo, 'text': f"{grupo.nome_grupo.upper()}"} for grupo in grupos]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -72,12 +72,12 @@ def add_grupo(request):
         with transaction.atomic():
             nome = form.cleaned_data['nome_grupo'].strip().upper()
             # Verifica duplicata antes de salvar
-            if Grupo.objects.filter(nome_grupo=nome, vinc_emp=empresa).exists():
+            if Grupo.objects.filter(nome_grupo=nome, empresa=empresa).exists():
                 messages.warning(request, f'O grupo "{nome}" já está cadastrado.')
                 return render(request, 'grupos/add.html', {'form': form})
             b = form.save(commit=False)
             b.nome_grupo = nome
-            b.vinc_emp = empresa
+            b.empresa = empresa
             b.save()
             registrar_log(request, "CRIAR", "Grupo", b.nome_grupo, f"Adicionou o grupo: {b.codigo} - {b.nome_grupo}", b.id, gerar_alteracoes(obj_novo=b))
             messages.success(request, 'Grupo adicionado com sucesso!')
@@ -104,7 +104,7 @@ def add_grupo_ajax(request):
     try:
         with transaction.atomic():
             empresa = request.user.empresa
-            grupo, criado = Grupo.objects.get_or_create(nome_grupo=nome, vinc_emp=empresa)
+            grupo, criado = Grupo.objects.get_or_create(nome_grupo=nome, empresa=empresa)
             if criado:
                 registrar_log(request, "CRIAR", "Grupo", grupo.nome_grupo, f"Adicionou o grupo: {grupo.codigo} - {grupo.nome_grupo}", grupo.id, gerar_alteracoes(obj_novo=grupo))
             return JsonResponse({'id': grupo.codigo, 'nome': grupo.nome_grupo, 'criado': criado})
@@ -117,11 +117,11 @@ def add_grupo_ajax(request):
 def att_grupo(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    g = get_object_or_404(Grupo, codigo=codigo, vinc_emp=request.user.empresa)
+    g = get_object_or_404(Grupo, codigo=codigo, empresa=request.user.empresa)
     if not request.user.has_perm('grupos.change_grupo'):
         messages.info(request, 'Você não tem permissão para editar grupos.')
         return redirect('/grupos/lista/')
-    it_old = Grupo.objects.get(codigo=g.codigo, vinc_emp=request.user.empresa)
+    it_old = Grupo.objects.get(codigo=g.codigo, empresa=request.user.empresa)
     if request.method != 'POST':
         form = GrupoForm(instance=g)
         return render(request, 'grupos/att.html', {'form': form, 'g': g, 'error_messages': error_messages})
@@ -136,7 +136,7 @@ def att_grupo(request, codigo):
             nome = form.cleaned_data['nome_grupo'].strip().upper()
             empresa = request.user.empresa
             # Verifica duplicata excluindo o próprio registro
-            if Grupo.objects.filter(nome_grupo=nome, vinc_emp=empresa).exclude(codigo=codigo).exists():
+            if Grupo.objects.filter(nome_grupo=nome, empresa=empresa).exclude(codigo=codigo).exists():
                 messages.warning(request, f'O grupo "{nome}" já está cadastrado.')
                 return render(request, 'grupos/att.html', {'form': form, 'g': g})
             form.nome_grupo = nome
@@ -167,7 +167,7 @@ def del_grupo(request, codigo):
         return redirect('/grupos/lista/')
     try:
         with transaction.atomic():
-            g = get_object_or_404(Grupo, codigo=codigo, vinc_emp=request.user.empresa)
+            g = get_object_or_404(Grupo, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Grupo", g.nome_grupo, f"Excluiu o grupo: {g.codigo} - {g.nome_grupo}", g.id, gerar_alteracoes(obj_antigo=g))
             g.delete()
             messages.success(request, 'Grupo deletado com sucesso!')

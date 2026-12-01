@@ -24,7 +24,7 @@ def lista_unidades(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    unidades = Unidade.objects.filter(vinc_emp=empresa)
+    unidades = Unidade.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         unidades = unidades.filter(nome_unidade__icontains=norm_s).order_by('nome_unidade')
@@ -47,7 +47,7 @@ def lista_unidades_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome_unidade__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome_unidade__icontains=termo_busca)
-        unidades = Unidade.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        unidades = Unidade.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': unidade.codigo, 'text': f"{unidade.nome_unidade.upper()}"} for unidade in unidades]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -72,12 +72,12 @@ def add_unidade(request):
         with transaction.atomic():
             nome = form.cleaned_data['nome_unidade'].strip().upper()
             # Verifica duplicata antes de salvar
-            if Unidade.objects.filter(nome_unidade=nome, vinc_emp=empresa).exists():
+            if Unidade.objects.filter(nome_unidade=nome, empresa=empresa).exists():
                 messages.warning(request, f'A unidade "{nome}" já está cadastrada.')
                 return render(request, 'unidades/add.html', {'form': form})
             b = form.save(commit=False)
             b.nome_unidade = nome
-            b.vinc_emp = empresa
+            b.empresa = empresa
             b.save()
             registrar_log(request, "CRIAR", "Unidade", b.nome_unidade, f"Adicionou a unidade: {b.codigo} - {b.nome_unidade}", b.id, gerar_alteracoes(obj_novo=b))
             messages.success(request, 'Unidade adicionada com sucesso!')
@@ -104,7 +104,7 @@ def add_unidade_ajax(request):
     try:
         with transaction.atomic():
             empresa = request.user.empresa
-            unidade, criado = Unidade.objects.get_or_create(nome_unidade=nome, vinc_emp=empresa)
+            unidade, criado = Unidade.objects.get_or_create(nome_unidade=nome, empresa=empresa)
             if criado:
                 registrar_log(request, "CRIAR", "Unidade", unidade.nome_unidade, f"Adicionou a unidade: {unidade.codigo} - {unidade.nome_unidade}", unidade.id, gerar_alteracoes(obj_novo=unidade))
             return JsonResponse({'id': unidade.codigo, 'nome': unidade.nome_unidade, 'criado': criado})
@@ -117,11 +117,11 @@ def add_unidade_ajax(request):
 def att_unidade(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    b = get_object_or_404(Unidade, codigo=codigo, vinc_emp=empresa)
+    b = get_object_or_404(Unidade, codigo=codigo, empresa=empresa)
     if not request.user.has_perm('unidades.change_unidade'):
         messages.info(request, 'Você não tem permissão para editar unidades.')
         return redirect('/unidades/lista/')
-    it_old = Unidade.objects.get(codigo=b.codigo, vinc_emp=empresa)
+    it_old = Unidade.objects.get(codigo=b.codigo, empresa=empresa)
     if request.method != 'POST':
         form = UnidadeForm(instance=b)
         return render(request, 'unidades/att.html', {'form': form, 'b': b, 'error_messages': error_messages})
@@ -135,7 +135,7 @@ def att_unidade(request, codigo):
         with transaction.atomic():
             nome = form.cleaned_data['nome_unidade'].strip().upper()
             # Verifica duplicata excluindo o próprio registro
-            if Unidade.objects.filter(nome_unidade=nome, vinc_emp=empresa).exclude(codigo=codigo).exists():
+            if Unidade.objects.filter(nome_unidade=nome, empresa=empresa).exclude(codigo=codigo).exists():
                 messages.warning(request, f'A unidade "{nome}" já está cadastrada.')
                 return render(request, 'unidades/att.html', {'form': form, 'b': b})
             form.nome_unidade = nome
@@ -166,7 +166,7 @@ def del_unidade(request, codigo):
         return redirect('/unidades/lista/')
     try:
         with transaction.atomic():
-            c = get_object_or_404(Unidade, codigo=codigo, vinc_emp=request.user.empresa)
+            c = get_object_or_404(Unidade, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Unidade", c.nome_unidade,f"Excluiu a unidade: {c.codigo} - {c.nome_unidade}",c.id, gerar_alteracoes(obj_antigo=c))
             c.delete()
             messages.success(request, 'Unidade deletada com sucesso!')

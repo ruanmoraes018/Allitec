@@ -12,15 +12,15 @@ class FormaPgto(models.Model):
     forma_padrao = models.CharField(max_length=3, choices=[('Sim', 'Sim'), ('Não', 'Não')], default='Não')
     tipo = models.CharField(max_length=8, choices=[('A vista', 'A vista'), ('A prazo', 'A prazo')], default='A vista')
     gera_parcelas = models.BooleanField(default=False)
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE, null=True, blank=True)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE, null=True, blank=True)
     gateway = models.CharField(max_length=20,choices=[('nenhum','Nenhum'),('mercadopago','Mercado Pago'),('pagseguro','PagSeguro'),('stripe','Stripe'),('pix_direto','Pix Direto'), ('infinitepay', 'InfinitePay'),],default='nenhum')
     credenciais = models.JSONField(null=True, blank=True)
 
     def save(self, *args, **kwargs):
         self.descricao = self.descricao.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (FormaPgto.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (FormaPgto.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -53,4 +53,4 @@ class FormaPgto(models.Model):
 
     class Meta:
         verbose_name_plural = "Formas de Pagamento"
-        constraints = [models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_formas_empresa')]
+        constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_formas_empresa')]

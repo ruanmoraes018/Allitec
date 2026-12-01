@@ -47,20 +47,28 @@
                                                 <label class="form-label">{{ filtro.label }}</label>
                                                 <!-- DATE -->
                                                 {% if filtro.tipo == 'date' %}
-                                                    <input type="text" name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-control form-control-sm border-dark-subtle">
+                                                    <input type="text" name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-control cmp-dt form-control-sm border-dark-subtle">
                                                 {% endif %}
                                                 <!-- FILIAL -->
                                                 {% if filtro.tipo == 'filial' %}
-                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm flex-md-fill">
-                                                        <option value="">Selecione</option>
-                                                        {% for cliente in clientes %}
-                                                            <option value="{{ cliente.id }}">{{ cliente.fantasia }}</option>
+                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm select2-filial">
+                                                        <option value="">Todas</option>
+                                                        {% for filial in filiais %}
+                                                            <option value="{{ filial.id }}">{{ filial.fantasia }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                {% endif %}
+                                                {% if filtro.tipo == 'estoque' %}
+                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm select2-estoque">
+                                                        <option value="">Todos</option>
+                                                        {% for estoque in estoques %}
+                                                            <option value="{{ estoque.id }}">{{ estoque.descricao }}</option>
                                                         {% endfor %}
                                                     </select>
                                                 {% endif %}
                                                 <!-- CLIENTE -->
                                                 {% if filtro.tipo == 'cliente' %}
-                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm flex-md-fill">
+                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm select2-cliente flex-md-fill">
                                                         <option value="">Selecione</option>
                                                         {% for cliente in clientes %}
                                                             <option value="{{ cliente.id }}">{{ cliente.fantasia }}</option>
@@ -69,7 +77,7 @@
                                                 {% endif %}
                                                 <!-- VENDEDOR -->
                                                 {% if filtro.tipo == 'vendedor' %}
-                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm flex-md-fill">
+                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm select2-vendedor flex-md-fill">
                                                         <option value="">Selecione</option>
                                                         {% for v in vendedores %}
                                                             <option value="{{ v.id }}">{{ v.fantasia }}</option>
@@ -78,7 +86,7 @@
                                                 {% endif %}
                                                 <!-- GRUPO -->
                                                 {% if filtro.tipo == 'grupo' %}
-                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm">
+                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm select2-grupo">
                                                         <option value="">Selecione</option>
                                                         {% for grupo in grupos %}
                                                             <option value="{{ grupo.id }}">{{ grupo.nome_grupo }}</option>
@@ -87,7 +95,7 @@
                                                 {% endif %}
                                                 <!-- MARCA -->
                                                 {% if filtro.tipo == 'marca' %}
-                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm">
+                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm select2-marca">
                                                         <option value="">Selecione</option>
                                                         {% for marca in marcas %}
                                                             <option value="{{ marca.id }}">{{ marca.nome_marca }}</option>
@@ -101,6 +109,18 @@
                                                             <option value="{{ val }}">{{ nome }}</option>
                                                         {% endfor %}
                                                     </select>
+                                                {% endif %}
+                                                <!-- SELECT2 MULTIPLE -->
+                                                {% if filtro.tipo == 'select2-multiple' %}
+                                                    <select name="{{ filtro.name }}" id="{{ filtro.id }}" class="form-select form-select-sm select2-multiple" multiple="multiple">
+                                                        {% for val, nome in filtro.options %}
+                                                            <option value="{{ val }}" {% if val in filtro.default %}selected{% endif %}>{{ nome }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                {% endif %}
+                                                <!-- TEXT -->
+                                                {% if filtro.tipo == 'text' %}
+                                                    <input name="{{ filtro.name }}" class="form-control form-control-sm border-dark-subtle">
                                                 {% endif %}
                                             </div>
                                         {% endfor %}

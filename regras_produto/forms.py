@@ -88,7 +88,7 @@ class RegraProdutoForm(forms.ModelForm):
         model = RegraProduto
 
         exclude = (
-            "vinc_emp",
+            "empresa",
             "cod_local",
             "criado_em",
             "alterado_em",
@@ -122,7 +122,7 @@ class RegraProdutoForm(forms.ModelForm):
             if self.instance and self.instance.pk:
                 self.empresa = getattr(
                     self.instance,
-                    "vinc_emp",
+                    "empresa",
                     None
                 )
 
@@ -133,7 +133,7 @@ class RegraProdutoForm(forms.ModelForm):
             self.fields["grupo"].queryset = (
                 GrupoRegraProduto.objects
                 .filter(
-                    vinc_emp=self.empresa,
+                    empresa=self.empresa,
                     ativo=True,
                 )
                 .order_by("ordem", "codigo")
@@ -224,7 +224,7 @@ class RegraProdutoForm(forms.ModelForm):
         if grupo:
             # Segurança adicional:
             # garante que o grupo pertence à empresa atual.
-            if grupo.vinc_emp_id != self.empresa.pk:
+            if grupo.empresa_id != self.empresa.pk:
                 self.add_error(
                     "grupo",
                     "Grupo inválido para esta empresa."
@@ -242,7 +242,7 @@ class RegraProdutoForm(forms.ModelForm):
             cleaned_data["codigo"] = codigo
 
             qs = RegraProduto.objects.filter(
-                vinc_emp=self.empresa,
+                empresa=self.empresa,
                 codigo=codigo,
             )
 
@@ -267,7 +267,7 @@ class RegraProdutoForm(forms.ModelForm):
         # A empresa NÃO vem do formulário.
         # Vem do contexto da view.
         # ---------------------------------------------------------
-        obj.vinc_emp = self.empresa
+        obj.empresa = self.empresa
 
         if commit:
             obj.save()
@@ -310,7 +310,7 @@ class RegraProdutoItemForm(forms.ModelForm):
         codigo_enviado = self.data.get(self.add_prefix('produto')) if self.data else None
 
         if codigo_enviado and self.empresa:
-            prod = Produto.objects.filter(codigo=codigo_enviado, vinc_emp=self.empresa).first()
+            prod = Produto.objects.filter(codigo=codigo_enviado, empresa=self.empresa).first()
             if prod:
                 self.fields["produto"].choices = [
                     ('', 'Escolha uma opção'),
@@ -337,7 +337,7 @@ class RegraProdutoItemForm(forms.ModelForm):
         codigo = self.cleaned_data.get("produto")
         if not codigo:
             raise forms.ValidationError("Produto é obrigatório.")
-        prod = Produto.objects.filter(codigo=codigo, vinc_emp=self.empresa).first()
+        prod = Produto.objects.filter(codigo=codigo, empresa=self.empresa).first()
         if not prod:
             raise forms.ValidationError("Produto inválido.")
         return prod

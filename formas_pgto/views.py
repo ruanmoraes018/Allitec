@@ -24,7 +24,7 @@ def lista_formas_pgto(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    formas_pgto = FormaPgto.objects.filter(vinc_emp=empresa)
+    formas_pgto = FormaPgto.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         formas_pgto = formas_pgto.filter(descricao__icontains=norm_s).order_by('descricao')
@@ -41,7 +41,7 @@ def lista_formas_pgto(request):
     return render(request, 'formas_pgto/lista.html', {'formas_pgto': formas_pgto, 's': s, 'tp': tp, 'reg': reg,})
 
 def forma_padrao(request):
-    fp = FormaPgto.objects.filter(vinc_emp=request.user.empresa, situacao='Ativo', forma_padrao='Sim').first()
+    fp = FormaPgto.objects.filter(empresa=request.user.empresa, situacao='Ativo', forma_padrao='Sim').first()
     if not fp: return JsonResponse({'id': None})
     return JsonResponse({'id': fp.codigo, 'text': fp.descricao})
 
@@ -54,7 +54,7 @@ def lista_formas_pgto_ajax(request):
         else: condicao_busca = Q(descricao__icontains=termo_busca)
         formas_pgto = FormaPgto.objects.filter(
             Q(situacao="Ativo") &
-            Q(vinc_emp=empresa) &
+            Q(empresa=empresa) &
             condicao_busca
         )[:20]
         results = [{'id': forma_pgto.codigo, 'text': f"{forma_pgto.descricao.upper()}"} for forma_pgto in formas_pgto]
@@ -64,14 +64,14 @@ def lista_formas_pgto_ajax(request):
 
 @login_required
 def forma_pgto_info(request, codigo):
-    fp = get_object_or_404(FormaPgto, codigo=codigo, vinc_emp=request.user.empresa)
+    fp = get_object_or_404(FormaPgto, codigo=codigo, empresa=request.user.empresa)
     return JsonResponse({"id":fp.codigo,"descricao":fp.descricao,"gera_parcelas":fp.gera_parcelas,"troco":fp.troco == "Sim","gateway":fp.gateway,"credenciais":fp.credenciais,'tipo': fp.tipo,})
 
 @login_required
 def get_forma_pgto(request):
     forma_id = request.GET.get("id")
     try:
-        forma = FormaPgto.objects.get(codigo=forma_id, vinc_emp=request.user.empresa)
+        forma = FormaPgto.objects.get(codigo=forma_id, empresa=request.user.empresa)
         return JsonResponse({"id": forma.codigo, "descricao": forma.descricao})
     except FormaPgto.DoesNotExist: return JsonResponse({"error": "Forma não encontrada"}, status=404)
 
@@ -94,7 +94,7 @@ def add_formas_pgto(request):
     try:
         with transaction.atomic():
             c = form.save(commit=False)
-            c.vinc_emp = empresa
+            c.empresa = empresa
             c.save()
             registrar_log(request, "CRIAR", "Forma de Pagamento", c.descricao, f"Adicionou a forma de pagamento: {c.codigo} - {c.descricao}", c.id, gerar_alteracoes(obj_novo=c))
             messages.success(request, 'Forma de Pagamento adicionada com sucesso!')
@@ -116,8 +116,8 @@ def add_formas_pgto(request):
 @login_required
 def att_formas_pgto(request, codigo):
     error_messages = []
-    c = get_object_or_404(FormaPgto, codigo=codigo, vinc_emp=request.user.empresa)
-    it_old = FormaPgto.objects.get(codigo=c.codigo, vinc_emp=request.user.empresa)
+    c = get_object_or_404(FormaPgto, codigo=codigo, empresa=request.user.empresa)
+    it_old = FormaPgto.objects.get(codigo=c.codigo, empresa=request.user.empresa)
     if not request.user.has_perm('formas_pgto.change_formapgto'):
         messages.info(request, 'Você não tem permissão para editar formas de pagamento.')
         return redirect('/formas_pgto/lista/')
@@ -160,7 +160,7 @@ def del_formas_pgto(request, codigo):
         return redirect('/formas_pgto/lista/')
     try:
         with transaction.atomic():
-            c = get_object_or_404(FormaPgto, codigo=codigo, vinc_emp=request.user.empresa)
+            c = get_object_or_404(FormaPgto, codigo=codigo, empresa=request.user.empresa)
             registrar_log(
                 request, "EXCLUIR", "Forma de pagamento", c.descricao,
                 f"Excluiu a forma de pagamento: {c.codigo} - {c.descricao}",

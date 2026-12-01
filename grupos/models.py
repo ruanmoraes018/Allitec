@@ -9,13 +9,13 @@ def remove_accents(input_str):
 class Grupo(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
     nome_grupo = models.CharField(max_length=100, verbose_name="Descrição")
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
 
     def save(self, *args, **kwargs):
         self.nome_grupo = self.nome_grupo.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Grupo.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Grupo.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -27,6 +27,6 @@ class Grupo(models.Model):
     class Meta:
         verbose_name_plural = "Grupos"
         constraints = [
-            models.UniqueConstraint(fields=['nome_grupo', 'vinc_emp'], name='unique_nome_grupo_por_empresa'),
-            models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_grupo_empresa')
+            models.UniqueConstraint(fields=['nome_grupo', 'empresa'], name='unique_nome_grupo_por_empresa'),
+            models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_grupo_empresa')
         ]

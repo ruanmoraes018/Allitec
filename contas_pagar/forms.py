@@ -30,9 +30,9 @@ class ContaPagarForm(forms.ModelForm):
         if not self.empresa and self.instance and self.instance.pk and getattr(self.instance, 'empresa', None):
             self.empresa = self.instance.empresa
         if self.empresa:
-            fornecedores = Fornecedor.objects.filter(vinc_emp=self.empresa)
-            filiais = Filial.objects.filter(vinc_emp=self.empresa)
-            tipos_cobrancas = TipoCobranca.objects.filter(vinc_emp=self.empresa)
+            fornecedores = Fornecedor.objects.filter(empresa=self.empresa)
+            filiais = Filial.objects.filter(empresa=self.empresa)
+            tipos_cobrancas = TipoCobranca.objects.filter(empresa=self.empresa)
             self.fields['fornecedor'].choices = [('', 'Escolha uma opção')] + [(str(fn.codigo), fn.fantasia.upper()) for fn in fornecedores]
             self.fields['filial'].choices = [('', 'Escolha uma opção')] + [(str(f.codigo), f.fantasia.upper()) for f in filiais]
             self.fields['tp_cobranca'].choices = [('', 'Escolha uma opção')] + [(str(tc.codigo), tc.descricao.upper()) for tc in tipos_cobrancas]
@@ -60,11 +60,11 @@ class ContaPagarForm(forms.ModelForm):
             # Se o usuário preencheu o campo, fazemos a conversão genérica
             if codigo:
                 try:
-                    # Descobre se o modelo usa 'vinc_emp' ou 'empresa'
+                    # Descobre se o modelo usa 'empresa' ou 'empresa'
                     campos_modelo = {f.name for f in model_classe._meta.fields}
                     filtros = {'codigo': codigo}
-                    if 'vinc_emp' in campos_modelo:
-                        filtros['vinc_emp'] = self.empresa
+                    if 'empresa' in campos_modelo:
+                        filtros['empresa'] = self.empresa
                     elif 'empresa' in campos_modelo:
                         filtros['empresa'] = self.empresa
                     objeto_real = model_classe.objects.get(**filtros)

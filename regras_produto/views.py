@@ -58,7 +58,7 @@ def exportar_regras_produto(request):
     bold_font = Font(bold=True)
     for col in range(1, len(headers) + 1):
         ws.cell(row=1, column=col).font = bold_font
-    regras = RegraProduto.objects.filter(vinc_emp=empresa).order_by('cod_local')
+    regras = RegraProduto.objects.filter(empresa=empresa).order_by('cod_local')
     for regra in regras:
         ws.append([regra.codigo, regra.descricao, regra.tipo, json.dumps(regra.expressao_json, ensure_ascii=False) if regra.expressao_json else '', 'Sim' if regra.ativo else 'Não'])
     response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -95,7 +95,7 @@ def lista_regras(request):
                     messages.error(request, erro)
                 return redirect("lista-regras")
             for _, row in df.iterrows():
-                RegraProduto.objects.update_or_create(vinc_emp=empresa,codigo=row["codigo"],defaults={"descricao":row["descricao"],"tipo":row["tipo"],"expressao_json":row["expressao_json"],
+                RegraProduto.objects.update_or_create(empresa=empresa,codigo=row["codigo"],defaults={"descricao":row["descricao"],"tipo":row["tipo"],"expressao_json":row["expressao_json"],
                     "ativo":bool(row["ativo"])
                 })
             messages.success(request, "Regras de produto importadas com sucesso!")
@@ -106,7 +106,7 @@ def lista_regras(request):
     sit = request.GET.get('sit')
     tipo = request.GET.get('tipo')
     reg = request.GET.get('reg', '10')
-    regras = RegraProduto.objects.filter(vinc_emp=empresa)
+    regras = RegraProduto.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         regras = regras.filter(descricao__icontains=norm_s).order_by('descricao')
@@ -133,7 +133,7 @@ def lista_regras_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(descricao__icontains=termo_busca) | Q(cod_local=termo_busca)
         else: condicao_busca = Q(descricao__icontains=termo_busca)
-        regras = RegraProduto.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        regras = RegraProduto.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': regra.cod_local, 'text': f"{regra.codigo}", 'descricao': regra.descricao} for regra in regras]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -145,7 +145,7 @@ def regras_js(request):
     empresa = request.user.empresa
     if not empresa:
         return JsonResponse({}, status=403)
-    regras = (RegraProduto.objects.filter(vinc_emp=empresa, ativo=True).prefetch_related(Prefetch("itens", queryset=RegraProdutoItem.objects.prefetch_related("condicoes"))))
+    regras = (RegraProduto.objects.filter(empresa=empresa, ativo=True).prefetch_related(Prefetch("itens", queryset=RegraProdutoItem.objects.prefetch_related("condicoes"))))
     data = {}
     for regra in regras:
         data[regra.codigo] = {
@@ -267,7 +267,7 @@ def aplicar_regras_porta(request):
         print('CONTEXTO completo:', contexto)
         if not tabela_id:
             return JsonResponse({'success': False, 'error': 'Tabela não informada'}, status=400)
-        regras = (RegraProduto.objects.filter(vinc_emp=request.user.empresa, ativo=True).prefetch_related("itens__condicoes", "itens__produto"))
+        regras = (RegraProduto.objects.filter(empresa=request.user.empresa, ativo=True).prefetch_related("itens__condicoes", "itens__produto"))
         produtos_resultado = []
         for regra in regras:
             if regra.categoria == 'pintura' and not contexto.get('tem_pintura'):
@@ -349,14 +349,14 @@ def calcular_orcamento(request):
         tabela_id = body.get('tabela_id')
         produtos_req = body.get('produtos', [])
         # VALIDA TABELA
-        tabela = TabelaPreco.objects.filter(codigo=tabela_id,vinc_emp=empresa).first()
+        tabela = TabelaPreco.objects.filter(codigo=tabela_id,empresa=empresa).first()
         if not tabela:
             return JsonResponse({'success': False,'error': f'Tabela de preço "{tabela_id}" não encontrada.'}, status=400)
         # PRODUTOS
         ids_originais = list(set(p['id'] for p in produtos_req if 'id' in p))
-        produtos_base = Produto.objects.filter(codigo__in=ids_originais,vinc_emp=empresa)
+        produtos_base = Produto.objects.filter(codigo__in=ids_originais,empresa=empresa)
         # PREÇOS DA TABELA SELECIONADA
-        precos = {p.produto.codigo: p.vl_prod for p in ProdutoTabela.objects.filter(tabela=tabela,produto__codigo__in=ids_originais,produto__vinc_emp=empresa).select_related('produto')}
+        precos = {p.produto.codigo: p.vl_prod for p in ProdutoTabela.objects.filter(tabela=tabela,produto__codigo__in=ids_originais,produto__empresa=empresa).select_related('produto')}
         qtd_por_id = {p['id']: p.get('qtd', 1) for p in produtos_req}
         itens_dict = {}
         total_geral = Decimal('0.00')
@@ -414,7 +414,7 @@ def add_regra(request):
     try:
         with transaction.atomic():
             regra = form.save(commit=False)
-            regra.vinc_emp = empresa
+            regra.empresa = empresa
             regra.save()
             itens_formset = ItemFormSet(request.POST, instance=regra, prefix='itens', form_kwargs={'empresa': empresa})
             if itens_formset.is_valid():
@@ -452,8 +452,8 @@ def att_regra(request, cod_local):
     if not request.user.has_perm('regras_produto.change_regraproduto'):
         messages.info(request, 'Você não tem permissão para editar regras de produto.')
         return redirect('/regras_produto/lista/')
-    regra = get_object_or_404(RegraProduto, cod_local=cod_local, vinc_emp=empresa)
-    it_old = RegraProduto.objects.get(cod_local=regra.cod_local, vinc_emp=empresa)
+    regra = get_object_or_404(RegraProduto, cod_local=cod_local, empresa=empresa)
+    it_old = RegraProduto.objects.get(cod_local=regra.cod_local, empresa=empresa)
     if request.method != 'POST':
         form = RegraProdutoForm(instance=regra, empresa=empresa)
         itens_formset = ItemFormSet(instance=regra, prefix='itens', form_kwargs={'empresa': empresa})
@@ -524,7 +524,7 @@ def del_regra(request, cod_local):
         return redirect('/regras_produto/lista/')
     try:
         with transaction.atomic():
-            e = get_object_or_404(RegraProduto, cod_local=cod_local, vinc_emp=request.user.empresa)
+            e = get_object_or_404(RegraProduto, cod_local=cod_local, empresa=request.user.empresa)
             registrar_log(
                 request, "EXCLUIR", "Regra de Produto", e.descricao,
                 f"Excluiu a regra de produto: {e.cod_local} - {e.descricao}",

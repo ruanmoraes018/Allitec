@@ -23,7 +23,7 @@ def lista_cidades(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    cidades = Cidade.objects.filter(vinc_emp=empresa)
+    cidades = Cidade.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         cidades = cidades.filter(nome_cidade__icontains=norm_s).order_by('nome_cidade')
@@ -46,7 +46,7 @@ def lista_cidades_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(nome_cidade__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(nome_cidade__icontains=termo_busca)
-        cidades = Cidade.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        cidades = Cidade.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': cidade.codigo, 'text': f"{cidade.nome_cidade.upper()}"} for cidade in cidades]
         return JsonResponse({'results': results})
     except Exception as e:
@@ -71,7 +71,7 @@ def add_cidade(request):
     try:
         with transaction.atomic():
             c = form.save(commit=False)
-            c.vinc_emp = empresa
+            c.empresa = empresa
             c.save()
             registrar_log(request, "CRIAR", "Cidade", c.nome_cidade, f"Adicionou a cidade: {c.codigo} - {c.nome_cidade}", c.id, gerar_alteracoes(obj_novo=c))
             messages.success(request, 'Cidade adicionada com sucesso!')
@@ -93,8 +93,8 @@ def add_cidade(request):
 @login_required
 def att_cidade(request, codigo):
     error_messages = []
-    c = get_object_or_404(Cidade, codigo=codigo, vinc_emp=request.user.empresa)
-    it_old = Cidade.objects.get(codigo=c.codigo, vinc_emp=request.user.empresa)
+    c = get_object_or_404(Cidade, codigo=codigo, empresa=request.user.empresa)
+    it_old = Cidade.objects.get(codigo=c.codigo, empresa=request.user.empresa)
     if not request.user.has_perm('cidades.change_cidade'):
         messages.info(request, 'Você não tem permissão para editar cidades.')
         return redirect('/cidades/lista/')
@@ -136,7 +136,7 @@ def del_cidade(request, codigo):
         return redirect('/cidades/lista/')
     try:
         with transaction.atomic():
-            c = get_object_or_404(Cidade, codigo=codigo, vinc_emp=request.user.empresa)
+            c = get_object_or_404(Cidade, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Cidade", c.nome_cidade, f"Excluiu a cidade: {c.codigo} - {c.nome_cidade}", c.id, gerar_alteracoes(obj_antigo=c))
             c.delete()
             messages.success(request, 'Cidade deletada com sucesso!')

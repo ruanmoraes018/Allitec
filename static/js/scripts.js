@@ -2,6 +2,1140 @@ $(document).ready(function() {
     let portaDetalhes = {};
     let portaFotos = {};
     let fotosRemover = [];
+    // Teste de Função para Transferência de Estoque
+    $(function () {
+        $('#modalPdf').on('show.bs.modal', function (e) {
+            const b = $(e.relatedTarget);
+            $('#form-pdf').attr('action', b.data('url'));
+            $('#pdf-numero').text('#' + b.data('numero'));
+        });
+        $('#form-pdf').on('submit', function () {
+            // o PDF abre em outra aba; fecha o modal logo depois do envio
+            setTimeout(() => bootstrap.Modal.getInstance(document.getElementById('modalPdf'))?.hide(), 300);
+        });
+    });
+    $(function () {
+        const TEXTOS = {
+            aprovar: 'Você confirma a APROVAÇÃO da transferência (o estoque será movimentado)',
+            cancelar: 'Você confirma o CANCELAMENTO da transferência',
+            excluir: 'Você confirma a EXCLUSÃO da transferência',
+        };
+        let timer = null;
+        $('#modalAcao').on('show.bs.modal', function (e) {
+            const b = $(e.relatedTarget);
+            $('#form-acao').attr('action', b.data('url'));
+            $('#acao-texto').text(TEXTOS[b.data('acao')] || '');
+            $('#acao-numero').text('#' + b.data('numero'));
+            let seg = 3;
+            const $btn = $('#btn-confirmar-acao').prop('disabled', true);
+            $('#acao-contador').text(seg).show();
+            clearInterval(timer);
+            timer = setInterval(function () {
+                seg -= 1;
+                if (seg <= 0) { clearInterval(timer); $btn.prop('disabled', false); $('#acao-contador').hide(); }
+                else { $('#acao-contador').text(seg); }
+            }, 1000);
+        });
+        $('#modalAcao').on('hidden.bs.modal', () => clearInterval(timer));
+        $('#form-acao').on('submit', function () { $('#btn-confirmar-acao').prop('disabled', true); });  // evita duplo clique
+    });
+    $(function () {
+        'use strict';
+        const CFG = window.TRANSF_CFG;
+        const itens = [];          // {codigo, descricao, unid, marca, saldo, quantidade}
+        let prodAtual = null;      // produto carregado nos campos de entrada
+        let buscando = false;
+        let buscaPag = 1;
+        // ---------- utilidades ----------
+        const esc = (s) => $('<div>').text(s ?? '').html();
+        const parseNum = (v) => {
+            const n = parseFloat(String(v ?? '').trim().replace(/\./g, '').replace(',', '.'));
+            return isNaN(n) ? 0 : n;
+        };
+        const fmtQtd = (n) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+        const r3 = (n) => Math.round(Number(n) * 1000);          // compara decimais sem erro de ponto flutuante
+        const estoqueOrigem = () => $('#id_estoque_origem').val();
+        const camposProd = '#id_desc_prodT,#id_marcaProdT,#id_unidProdutoT,#id_grupoProdT,#id_saldoProdT';
+        // ---------- estoque padrão ao escolher a filial ----------
+        function carregarEstoquePadrao(filialSel, estoqueSel) {
+            $(filialSel).on('change', function () {
+                const cod = $(this).val();
+                if (!cod) { $(estoqueSel).val('').trigger('change'); return; }
+                $.get(CFG.urlEstoquePadrao.replace('__COD__', cod))
+                    .done((r) => $(estoqueSel).val(r.codigo ? String(r.codigo) : '').trigger('change'))
+                    .fail(() => toast('Não foi possível carregar o estoque padrão da filial.', 'warning'));
+            });
+        }
+        carregarEstoquePadrao('#id_filial_origem', '#id_estoque_origem');
+        carregarEstoquePadrao('#id_filial_destino', '#id_estoque_destino');
+        // Trocou o estoque de origem: o produto em edição e os saldos da lista ficam desatualizados
+        $('#id_estoque_origem').on('change', function () {
+            limparProduto();
+            $('#id_cod_produtoT').val('');
+            atualizarSaldos();
+        });
+        // ---------- produto atual (campos de entrada) ----------
+        function limparProduto() {
+            prodAtual = null;
+            $(camposProd).val('');
+        }
+        function preencherProduto(p) {
+            prodAtual = {
+                codigo: p.id, descricao: p.desc_prod || '', marca: p.marca || '',
+                unid: p.unidProd || '', saldo: Number(p.estoque_prod) || 0,
+            };
+            $('#id_cod_produtoT').val(p.id);
+            $('#id_desc_prodT').val(prodAtual.descricao);
+            $('#id_marcaProdT').val(prodAtual.marca);
+            $('#id_unidProdutoT').val(prodAtual.unid);
+            $('#id_grupoProdT').val(p.grupo || '');
+            $('#id_saldoProdT').val(fmtQtd(prodAtual.saldo));
+            $('#id_quantidadeT').val('1,000').trigger('focus').select();
+        }
+        // ---------- busca por código (mesmo padrão do buscarProduto) ----------
+        function buscarPorCodigo(elemento) {
+            const cod = $(elemento).val().trim();
+            if (cod === '') { limparProduto(); return; }
+            if (prodAtual && String(prodAtual.codigo) === cod) return;   // evita buscar de novo no blur após o Enter
+            if (buscando) return;
+            if (!estoqueOrigem()) { toast('Defina o estoque de origem antes de buscar produtos.', 'warning'); return; }
+            buscando = true;
+            iniciarLoading();
+            $.ajax({
+                url: CFG.urlBusca, method: 'GET',
+                data: { s: cod, tp: 'cod', estoque: estoqueOrigem(), inc_preco: 0 },
+                success: function (response) {
+                    const lista = response.produtos || [];
+                    const p = lista.find((x) => String(x.id) === cod) || lista[0];   // prefere o código exato
+                    fecharLoading();
+                    if (p) { preencherProduto(p); }
+                    else { toast('Código de produto não encontrado!', 'warning'); limparProduto(); }
+                },
+                error: function () { limparProduto(); erroInternet(); },
+                complete: function () { buscando = false; },
+            });
+        }
+        $('#id_cod_produtoT').on('blur', function () { buscarPorCodigo(this); });
+        $('#id_cod_produtoT').on('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); buscarPorCodigo(this); }
+        });
+        $('#id_cod_produtoT').on('input', function () {
+            if (prodAtual && String(prodAtual.codigo) !== $(this).val().trim()) limparProduto();
+        });
+        // ---------- busca por descrição (modal) ----------
+        function buscarPorDescricao(page) {
+            const termo = $('#busca-desc-termo').val().trim();
+            if (termo.length < 2) { toast('Digite ao menos 2 caracteres.', 'warning'); return; }
+            buscaPag = page || 1;
+            $.ajax({
+                url: CFG.urlBusca, method: 'GET',
+                data: { s: termo, tp: 'desc', estoque: estoqueOrigem(), inc_preco: 0, num_pag: 10, page: buscaPag },
+                success: renderResultados,
+                error: erroInternet,
+            });
+        }
+        function renderResultados(r) {
+            const $tb = $('#tb-busca-prod').empty();
+            const lista = r.produtos || [];
+            if (!lista.length) {
+                $tb.append('<tr><td colspan="5" class="text-center text-muted py-3">Nenhum produto encontrado.</td></tr>');
+            }
+            lista.forEach((p) => {
+                $('<tr style="cursor:pointer">').data('prod', p).html(`
+                    <td class="text-center fw-bold text-secondary">#${esc(p.id)}</td>
+                    <td>${esc(p.desc_prod)}</td>
+                    <td>${esc(p.marca)}</td>
+                    <td class="text-center">${esc(p.unidProd)}</td>
+                    <td class="text-end">${fmtQtd(p.estoque_prod)}</td>`).appendTo($tb);
+            });
+            $('#busca-pag-info').text(`Página ${r.page} de ${r.num_pages}`);
+            $('#busca-prev').prop('disabled', !r.has_prev);
+            $('#busca-next').prop('disabled', !r.has_next);
+        }
+        const modalBusca = () => bootstrap.Modal.getOrCreateInstance(document.getElementById('modalBuscaProd'));
+        $('#btn-busca-desc').on('click', function () {
+            if (!estoqueOrigem()) { toast('Defina o estoque de origem antes de buscar produtos.', 'warning'); return; }
+            modalBusca().show();
+        });
+        $('#modalBuscaProd').on('shown.bs.modal', () => $('#busca-desc-termo').trigger('focus').select());
+        $('#btn-busca-desc-go').on('click', () => buscarPorDescricao(1));
+        $('#busca-desc-termo').on('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); buscarPorDescricao(1); } });
+        $('#busca-prev').on('click', () => buscarPorDescricao(buscaPag - 1));
+        $('#busca-next').on('click', () => buscarPorDescricao(buscaPag + 1));
+        $('#tb-busca-prod').on('click', 'tr', function () {
+            const p = $(this).data('prod');
+            if (!p) return;
+            preencherProduto(p);
+            modalBusca().hide();
+        });
+        // ---------- lista de itens ----------
+        function adicionarItem() {
+            if (!prodAtual) { toast('Informe um produto válido.', 'warning'); $('#id_cod_produtoT').trigger('focus'); return; }
+            const qtd = parseNum($('#id_quantidadeT').val());
+            if (qtd <= 0) { toast('Informe uma quantidade maior que zero.', 'warning'); $('#id_quantidadeT').trigger('focus').select(); return; }
+            const existente = itens.find((i) => String(i.codigo) === String(prodAtual.codigo));
+            const total = (existente ? existente.quantidade : 0) + qtd;
+            if (r3(total) > r3(prodAtual.saldo)) {
+                toast(`Saldo insuficiente. Disponível: ${fmtQtd(prodAtual.saldo)}`, 'warning');
+                return;
+            }
+            if (existente) { existente.quantidade = total; existente.saldo = prodAtual.saldo; }
+            else { itens.push({ ...prodAtual, quantidade: qtd }); }
+            limparProduto();
+            $('#id_cod_produtoT, #id_quantidadeT').val('');
+            render();
+            $('#id_cod_produtoT').trigger('focus');
+        }
+        $('#btn-add-item').on('click', adicionarItem);
+        $('#id_quantidadeT').on('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); adicionarItem(); } });
+        $('#tb-itens').on('click', '.btn-remover', function () {
+            itens.splice($(this).closest('tr').data('idx'), 1);
+            render();
+        });
+        $('#tb-itens').on('change', '.input-qtd', function () {
+            const item = itens[$(this).closest('tr').data('idx')];
+            const qtd = parseNum($(this).val());
+            if (qtd <= 0) toast('Quantidade deve ser maior que zero.', 'warning');
+            else if (typeof item.saldo === 'number' && r3(qtd) > r3(item.saldo)) toast(`Saldo insuficiente. Disponível: ${fmtQtd(item.saldo)}`, 'warning');
+            else item.quantidade = qtd;
+            render();
+        });
+        function render() {
+            const $tb = $('#tb-itens').empty();
+            let totalQtd = 0;
+            itens.forEach((i, idx) => {
+                totalQtd += i.quantidade;
+                $tb.append(`
+                    <tr data-idx="${idx}">
+                        <td class="text-center fw-bold text-secondary">#${esc(i.codigo)}</td>
+                        <td>${esc(i.descricao)}</td>
+                        <td class="text-center">${esc(i.unid)}</td>
+                        <td>${esc(i.marca)}</td>
+                        <td class="text-end">${typeof i.saldo === 'number' ? fmtQtd(i.saldo) : '-'}</td>
+                        <td><input type="text" class="form-control form-control-sm border-dark-subtle text-end input-qtd campo-3-casas" inputmode="decimal" value="${fmtQtd(i.quantidade)}"></td>
+                        <td class="text-center"><button type="button" class="btn btn-light btn-sm border btn-remover"><i class="fas fa-trash text-danger"></i></button></td>
+                    </tr>`);
+            });
+            $('#sem-itens').toggle(itens.length === 0);
+            $('#tot-itens').text(itens.length);
+            $('#tot-qtd').text(fmtQtd(totalQtd));
+            $('#itens_json').val(JSON.stringify(itens.map((i) => ({ codigo: i.codigo, quantidade: i.quantidade.toFixed(3) }))));
+        }
+        // Atualiza os saldos de todos os itens para o estoque de origem atual
+        function atualizarSaldos() {
+            if (!itens.length) return;
+            const est = estoqueOrigem();
+            if (!est) { itens.forEach((i) => { i.saldo = null; }); render(); return; }
+            iniciarLoading();
+            const reqs = itens.map((i) =>
+                $.get(CFG.urlSaldo, { estoque: est, produto: i.codigo }).done((r) => { i.saldo = parseFloat(r.saldo); })
+            );
+            $.when.apply($, reqs).always(render);
+            fecharLoading();
+        }
+        // ---------- reidratar (edição ou POST com erro) ----------
+        (function reidratar() {
+            let salvos = [];
+            try { salvos = JSON.parse($('#itens_json').val() || '[]'); } catch (e) { salvos = []; }
+            salvos.forEach((s) => itens.push({
+                codigo: s.codigo, descricao: s.descricao || `Produto ${s.codigo}`,
+                unid: s.unid || '', marca: s.marca || '', saldo: null,
+                quantidade: parseFloat(s.quantidade) || 0,
+            }));
+            render();
+            atualizarSaldos();
+        })();
+        // ---------- confirmação / envio ----------
+        function abrirConfirmacao(efetivar) {
+            if (!$('#id_filial_origem').val() || !$('#id_filial_destino').val()) {
+                toast('Informe a filial de origem e a de destino.', 'warning'); return;
+            }
+            const eo = estoqueOrigem(), ed = $('#id_estoque_destino').val();
+            if (eo && ed && eo === ed) { toast('O estoque de origem e o de destino devem ser diferentes.', 'warning'); return; }
+            if (!itens.length) { toast('Adicione ao menos um item.', 'warning'); return; }
+
+            $('#efetivar').val(efetivar ? '1' : '0');
+            $('#msg-confirmacao').text(efetivar
+                ? 'Você confirma a INCLUSÃO E APROVAÇÃO DA TRANSFERÊNCIA? O estoque será movimentado imediatamente.'
+                : 'Você confirma a INCLUSÃO DA TRANSFERÊNCIA?');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('staticBackdrop')).show();
+        }
+        $('#btnCriarTransf').on('click', () => abrirConfirmacao(false));
+        $('#btnCriarAprovarTransf').on('click', () => abrirConfirmacao(true));
+    });
+    // Estoque padrão da Filial de Origem e Destino
+    $('#id_filial_origem').on('change', function () {
+        $.get(`/transferencias/${this.value}/estoque-padrao/`, function (r) {
+            $('#id_estoque_origem').val(r.id).trigger('change');
+        });
+    });
+    $('#id_filial_destino').on('change', function () {
+        $.get(`/transferencias/${this.value}/estoque-padrao/`, function (r) {
+            $('#id_estoque_destino').val(r.id).trigger('change');
+        });
+    });
+    // Scanner da Conferência
+    // LEITURA PELA CÂMERA
+    const modalScannerEl = document.getElementById('modalScanner');
+    const modalScanner = modalScannerEl ? bootstrap.Modal.getOrCreateInstance(modalScannerEl) : null;
+    const videoScanner = document.getElementById('scannerVideo');
+    const areaScanner = document.getElementById('scannerArea');
+    const retanguloScanner = document.getElementById('scannerRetangulo');
+    const statusScanner = $('#scannerStatus');
+    const TEMPO_ENTRE_LEITURAS = 1500; // ms de pausa após cada leitura
+    let streamScanner = null;
+    let scannerAtivo = false;
+    let ultimoCodigoScanner = '';
+    let ultimaLeituraScanner = 0;
+    let detectorNativo = null;
+    let leitorZXing = null;
+    const canvasScanner = document.createElement('canvas');
+    const ctxScanner = canvasScanner.getContext('2d', { willReadFrequently: true });
+    function iniciarDetector() {
+        if ('BarcodeDetector' in window) {
+            detectorNativo = new BarcodeDetector({
+                formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'codabar']
+            });
+        } else if (window.ZXing) {
+            const hints = new Map();
+            hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+                ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8,
+                ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E,
+                ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39,
+                ZXing.BarcodeFormat.ITF, ZXing.BarcodeFormat.CODABAR
+            ]);
+            hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+            leitorZXing = new ZXing.MultiFormatReader();
+            leitorZXing.setHints(hints);
+        }
+    }
+    // Recorta do vídeo apenas a região do retângulo (considerando object-fit: cover)
+    function capturarRetangulo() {
+        const vw = videoScanner.videoWidth;
+        const vh = videoScanner.videoHeight;
+        if (!vw || !vh) return false;
+        const ar = areaScanner.getBoundingClientRect();
+        const rr = retanguloScanner.getBoundingClientRect();
+        const escala = Math.max(ar.width / vw, ar.height / vh);
+        const offX = (vw * escala - ar.width) / 2;
+        const offY = (vh * escala - ar.height) / 2;
+        const sx = Math.max(0, (rr.left - ar.left + offX) / escala);
+        const sy = Math.max(0, (rr.top - ar.top + offY) / escala);
+        const sw = Math.min(vw - sx, rr.width / escala);
+        const sh = Math.min(vh - sy, rr.height / escala);
+        canvasScanner.width = Math.round(sw);
+        canvasScanner.height = Math.round(sh);
+        ctxScanner.drawImage(videoScanner, sx, sy, sw, sh, 0, 0, canvasScanner.width, canvasScanner.height);
+        return true;
+    }
+    async function lerFrame() {
+        if (!capturarRetangulo()) return null;
+        if (detectorNativo) {
+            const resultados = await detectorNativo.detect(canvasScanner);
+            return resultados.length ? resultados[0].rawValue : null;
+        }
+        if (leitorZXing) {
+            try {
+                const lum = new ZXing.HTMLCanvasElementLuminanceSource(canvasScanner);
+                const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(lum));
+                return leitorZXing.decode(bitmap).getText();
+            } catch (e) {
+                return null; // nenhum código neste frame
+            }
+        }
+        return null;
+    }
+    async function loopScanner() {
+        if (!scannerAtivo) return;
+        try {
+            const agora = Date.now();
+            if (agora - ultimaLeituraScanner > TEMPO_ENTRE_LEITURAS) {
+                const codigo = await lerFrame();
+                if (codigo) {
+                    ultimaLeituraScanner = Date.now();
+                    ultimoCodigoScanner = codigo;
+                    aoDetectarCodigo(codigo);
+                }
+            }
+        } catch (e) {
+            // ignora erros pontuais de frame
+        }
+        setTimeout(() => requestAnimationFrame(loopScanner), 120);
+    }
+    function aoDetectarCodigo(codigo) {
+        if (navigator.vibrate) navigator.vibrate(80);
+        $(retanguloScanner).addClass('lido');
+        setTimeout(() => $(retanguloScanner).removeClass('lido'), 500);
+        statusScanner.text('Lido: ' + codigo);
+        // Mesma fila do leitor USB: a view soma 1 unidade
+        filaLeituras.push(codigo);
+        processarFilaLeituras();
+    }
+    async function abrirScanner() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            mostrarMensagem('erro', 'A câmera exige conexão segura (HTTPS) e um navegador compatível.');
+            return;
+        }
+        iniciarDetector();
+        if (!detectorNativo && !leitorZXing) {
+            mostrarMensagem('erro', 'Nenhum leitor de código de barras disponível neste navegador.');
+            return;
+        }
+        statusScanner.text('Abrindo câmera...');
+        modalScanner.show();
+        try {
+            streamScanner = await navigator.mediaDevices.getUserMedia({
+                video: {facingMode: { ideal: 'environment' },width: { ideal: 1280 },height: { ideal: 720 }},audio: false
+            });
+            videoScanner.srcObject = streamScanner;
+            await videoScanner.play();
+            statusScanner.text('Aponte para o código de barras.');
+            ultimoCodigoScanner = '';
+            ultimaLeituraScanner = 0;
+            scannerAtivo = true;
+            loopScanner();
+        } catch (erro) {
+            modalScanner.hide();
+            const negado = erro && (erro.name === 'NotAllowedError' || erro.name === 'SecurityError');
+            mostrarMensagem('erro', negado ? 'Permissão da câmera negada. Libere o acesso nas configurações do navegador.' : 'Não foi possível abrir a câmera.');
+        }
+    }
+    function fecharScanner() {
+        scannerAtivo = false;
+        if (streamScanner) {
+            streamScanner.getTracks().forEach(t => t.stop());
+            streamScanner = null;
+        }
+        videoScanner.srcObject = null;
+    }
+    $('#btnAbrirCamera').on('click', abrirScanner);
+    if (modalScannerEl) {
+        modalScannerEl.addEventListener('hidden.bs.modal', function () {
+            fecharScanner();
+            campoCodigo.trigger('focus');
+        });
+    }
+    // Dados de Conferências de Estoque
+    $(function () {
+        const modalEl = document.getElementById('modalRevisaoConferencia');
+        if (!modalEl) {
+            console.error('Modal modalRevisaoConferencia não encontrado.');
+            return;
+        }
+        if (typeof bootstrap === 'undefined' || !bootstrap.Modal) {
+            console.error('Bootstrap Modal não foi carregado.');
+            return;
+        }
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const $loading = $('#loadingRevisaoConferencia');
+        const $conteudo = $('#conteudoRevisaoConferencia');
+        const $erro = $('#erroRevisaoConferencia');
+        const $tabela = $('#tabelaItensRevisao');
+        const $tabelaVazia = $('#revisaoTabelaVazia');
+        const $pesquisa = $('#pesquisaProdutoRevisao');
+        const $filtro = $('#filtroDivergenciaRevisao');
+        const $btnAprovar = $('#btnAprovarConferencia');
+        const $btnImprimir = $('#btnImprimirConferencia');
+        let itensRevisao = [];
+        let codigoConferenciaAtual = null;
+        // ---------- Impressão ----------
+        $btnImprimir.on('click', function () {
+            if (!codigoConferenciaAtual) {
+                alert('Não foi possível identificar a conferência.');
+                return;
+            }
+            window.open(`/conferencias/pdf/${codigoConferenciaAtual}/`, '_blank');
+        });
+        // ---------- Utilitários ----------
+        function escaparHTML(valor) {
+            return $('<div>').text(valor ?? '').html();
+        }
+        function formatarQuantidade(valor) {
+            return Number(valor || 0).toLocaleString('pt-BR', {minimumFractionDigits: 3,maximumFractionDigits: 3});
+        }
+        function formatarMoeda(valor) {
+            return Number(valor || 0).toLocaleString('pt-BR', {style: 'currency',currency: 'BRL'});
+        }
+        function formatarDiferenca(valor) {
+            const numero = Number(valor || 0);
+            const sinal = numero > 0 ? '+' : '';
+            return sinal + formatarQuantidade(numero);
+        }
+        function mostrarErro(mensagem) {
+            $erro.text(mensagem).removeClass('d-none');
+        }
+        function resetarModal() {
+            $loading.removeClass('d-none');
+            $conteudo.addClass('d-none');
+            $erro.addClass('d-none').text('');
+            $tabela.empty();
+            itensRevisao = [];
+            $btnAprovar.prop('disabled', true);
+            $pesquisa.val('');
+            $filtro.val('TODOS');
+        }
+        // ---------- Resumo da contagem ----------
+        function atualizarResumoContagem(conferencia) {
+            const totalItens = Number(conferencia.total_itens || 0);
+            const totalContados = Number(conferencia.total_contados || 0);
+            const totalPendentes = Number(conferencia.total_nao_contados || 0);
+            const percentual = totalItens > 0 ? Math.round((totalContados / totalItens) * 100) : 0;
+            $('#revisaoTotalContados').text(totalContados);
+            $('#revisaoTotalNaoContados').text(totalPendentes);
+            $('#revisaoPercentualContagem').text(`${percentual}%`);
+            $('#revisaoBarraContagem').css('width', `${percentual}%`).attr('aria-valuenow', percentual);
+            $('#alertaQuantidadePendente').text(totalPendentes);
+            if (totalPendentes > 0) {
+                $('#alertaItensPendentes').removeClass('d-none');
+                $btnAprovar.prop('disabled', true).attr('title', 'Existem produtos que ainda não foram contados.');
+            } else {
+                $('#alertaItensPendentes').addClass('d-none');
+                $btnAprovar.prop('disabled', false).attr('title', '');
+            }
+        }
+        // ---------- Renderização da tabela ----------
+        function renderizarItens() {
+            const termo = $.trim($pesquisa.val()).toLowerCase();
+            const tipoFiltro = $filtro.val();
+            const filtrados = $.grep(itensRevisao, function (item) {
+                const nome = (item.produto || '').toLowerCase();
+                const codigo = String(item.codigo_produto || '');
+                const correspondePesquisa = nome.includes(termo) || codigo.includes(termo);
+                let correspondeFiltro = true;
+                if (tipoFiltro === 'DIVERGENTES') {
+                    correspondeFiltro = Number(item.diferenca) !== 0;
+                }
+                if (tipoFiltro === 'SEM') {
+                    correspondeFiltro = Number(item.diferenca) === 0 && item.status !== 'NAO_LOCALIZADO';
+                }
+                if (tipoFiltro === 'NAO_LOCALIZADOS') {
+                    correspondeFiltro = item.status === 'NAO_LOCALIZADO';
+                }
+                return correspondePesquisa && correspondeFiltro;
+            });
+            $tabela.empty();
+            $.each(filtrados, function (_, item) {
+                const diferenca = Number(item.diferenca || 0);
+                const custoUnitario = Number(item.custo_unitario || 0);
+                const custoDiferenca = Number(item.custo_diferenca || 0);
+                let classeDiferenca = 'text-secondary';
+                let classeCustoDiferenca = 'text-secondary';
+                let badgeStatus = '<span class="badge bg-success-subtle text-success">Sem divergência</span>';
+                if (diferenca > 0) {
+                    classeDiferenca = 'text-success fw-bold';
+                    classeCustoDiferenca = 'text-success fw-bold';
+                    badgeStatus = '<span class="badge bg-success-subtle text-success">Aumento</span>';
+                } else if (diferenca < 0) {
+                    classeDiferenca = 'text-danger fw-bold';
+                    classeCustoDiferenca = 'text-danger fw-bold';
+                    badgeStatus = '<span class="badge bg-danger-subtle text-danger">Redução</span>';
+                }
+                if (item.status === 'NAO_LOCALIZADO') {
+                    badgeStatus = '<span class="badge bg-danger">Não localizado</span>';
+                    classeDiferenca = 'text-danger fw-bold';
+                }
+                // Caso o custo seja zero, manter o valor neutro
+                if (custoDiferenca === 0) {
+                    classeCustoDiferenca = 'text-secondary';
+                }
+                const motivoHtml = item.motivo_nao_localizado ? `<div class="small text-danger mt-1">${escaparHTML(item.motivo_nao_localizado)}</div>` : '';
+                const $tr = $('<tr>').html(`
+                    <td>
+                        <div class="fw-semibold">${escaparHTML(item.produto)}</div>
+                        <div class="small text-muted">Código: ${escaparHTML(item.codigo_produto)}</div>
+                        ${motivoHtml}
+                    </td>
+                    <td class="text-center">${formatarQuantidade(item.saldo_sistema)}</td>
+                    <td class="text-center">${formatarQuantidade(item.quantidade_contada)}</td>
+                    <td class="text-center ${classeDiferenca}">${formatarDiferenca(item.diferenca)}</td>
+                    <td class="text-end text-nowrap">${formatarMoeda(custoUnitario)}</td>
+                    <td class="text-end text-nowrap ${classeCustoDiferenca}">${formatarMoeda(custoDiferenca)}</td>
+                    <td class="text-center">${badgeStatus}</td>
+                `);
+                $tabela.append($tr);
+            });
+            $tabelaVazia.toggleClass('d-none', filtrados.length > 0);
+        }
+        // ---------- Carregar dados no modal ----------
+        function carregarDados(dados) {
+            const c = dados.conferencia;
+            codigoConferenciaAtual = c.codigo;
+            $('#btnAprovarConferencia').data('codigo', c.codigo);
+            verificarSituacaoConferencia(c.situacao_codigo);
+            $('#revisaoCodigo').text('#' + c.codigo);
+            $('#revisaoSubtitulo').text('Revisão da conferência #' + c.codigo);
+            $('#revisaoTipo').text(c.tipo);
+            $('#revisaoFilial').text(c.filial);
+            $('#revisaoEstoque').text(c.estoque);
+            $('#revisaoResponsavel').text(c.responsavel);
+            $('#revisaoDataAbertura').text(c.data_abertura);
+            $('#revisaoDataFinalizacao').text(c.data_finalizacao || '-');
+            $('#revisaoTotalItens').text(c.total_itens);
+            $('#revisaoTotalDivergencias').text(c.total_divergencias);
+            $('#revisaoTotalNaoLocalizados').text(c.total_nao_localizados);
+            $('#revisaoTotalSemDivergencia').text(c.total_sem_divergencia);
+            $('#revisaoAjustesPositivos').text(formatarQuantidade(c.ajustes_positivos));
+            $('#revisaoAjustesNegativos').text(formatarQuantidade(c.ajustes_negativos));
+            $('#revisaoSaldoLiquido').text(formatarDiferenca(c.saldo_liquido));
+            // RESUMO FINANCEIRO
+            $('#revisaoCustoConferido').text(formatarMoeda(c.total_custo_conferido));
+            $('#revisaoCustoDiferencasPositivas').text(formatarMoeda(c.custo_diferencas_positivas));
+            $('#revisaoCustoDiferencasNegativas').text(formatarMoeda(c.custo_diferencas_negativas));
+            atualizarResumoContagem(c);
+            const custoLiquido = Number(c.total_custo_dif || 0);
+            // Coloração dinâmica do resultado líquido
+            const classeCusto = custoLiquido > 0 ? 'text-success' : custoLiquido < 0 ? 'text-danger' : 'text-secondary';
+            $('#revisaoCustoDiferencaLiquida').text(formatarMoeda(custoLiquido)).removeClass('text-success text-danger text-secondary').addClass(classeCusto);
+            // Observação
+            if (c.observacao) {
+                $('#revisaoObservacao').text(c.observacao);
+                $('#revisaoObservacaoContainer').removeClass('d-none');
+            } else {
+                $('#revisaoObservacaoContainer').addClass('d-none');
+            }
+            itensRevisao = dados.itens || [];
+            renderizarItens();
+        }
+        // ---------- Abrir revisão ----------
+        $('.btnRevisarConferencia').on('click', function () {
+            const $btn = $(this);
+            // O código já está disponível no botão
+            codigoConferenciaAtual = $btn.data('codigo');
+            $('#btnAprovarConferencia').data('codigo',codigoConferenciaAtual);
+            resetarModal();
+            modal.show();
+            $.ajax({url: $btn.data('url'),method: 'GET',dataType: 'json',headers: { 'X-Requested-With': 'XMLHttpRequest' }}).done(function (dados) {
+                if (!dados || !dados.success) {
+                    mostrarErro((dados && dados.message) || 'Não foi possível carregar a conferência.');
+                    $loading.addClass('d-none');
+                    return;
+                }
+                // Atualiza com o código retornado pelo servidor
+                codigoConferenciaAtual = dados.conferencia.codigo;
+                carregarDados(dados);
+                $loading.addClass('d-none');
+                $conteudo.removeClass('d-none');
+            })
+            .fail(function (xhr) {
+                const resp = xhr.responseJSON;
+                $loading.addClass('d-none');
+                mostrarErro((resp && resp.message) || 'Erro ao carregar a revisão.');
+            });
+        });
+        // ---------- Filtros ----------
+        $pesquisa.on('input', renderizarItens);
+        $filtro.on('change', renderizarItens);
+    });
+    async function aprovarConferencia(codigo) {
+        try {
+            iniciarLoading();
+            const response = await fetch(`/conferencias/aprovar/${codigo}/`,{method: 'POST',headers: {'X-CSRFToken': getCookie('csrftoken'),'X-Requested-With': 'XMLHttpRequest'}});
+            const texto = await response.text();
+            let dados;
+            try {
+                dados = JSON.parse(texto);
+            } catch (e) {
+                console.error('Resposta recebida do servidor:', texto);
+                throw new Error('O servidor retornou uma resposta inválida. Verifique o console.');
+            }
+            if (!response.ok || !dados.success) {
+                throw new Error(dados.message);
+            }
+            toast(dados.message, 'success');
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+        } catch (error) {
+            toast(error.message || 'Erro ao aprovar conferência.','danger');
+        } finally {
+            fecharLoading();
+        }
+    }
+    $('#btnAprovarConferencia').on('click', async function() {
+        const codigo = $(this).data('codigo');
+        console.log('Código enviado para aprovação:', codigo);
+        await aprovarConferencia(codigo);
+    });
+    function verificarSituacaoConferencia(situacao) {
+        const podeAprovar = situacao === 'AGUARDANDO' && Number($('#revisaoTotalNaoContados').text()) === 0;
+        $('#btnAprovarConferencia').prop('disabled', !podeAprovar);
+    }
+    verificarSituacaoConferencia('AGUARDANDO');
+    // VISUALIZAR CONFERÊNCIA
+    let visItens = [];
+    let visCodigoAtual = null;
+    function visEscapar(valor) {
+        return $('<div>').text(valor ?? '').html();
+    }
+    function visQtd(valor) {
+        return Number(valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    }
+    function visMoeda(valor) {
+        return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+    function visDif(valor) {
+        const n = Number(valor || 0);
+        return (n > 0 ? '+' : '') + visQtd(n);
+    }
+    function visResetar() {
+        $('#loadingConferencia').removeClass('d-none');
+        $('#conteudoConferencia').addClass('d-none');
+        $('#erroConferencia').addClass('d-none').text('');
+        $('#visTabelaItens').empty();
+        $('#visPesquisaProduto').val('');
+        $('#visFiltroDivergencia').val('TODOS');
+        $('#visualizarCodigo').text('');
+        visItens = [];
+        visCodigoAtual = null;
+    }
+    function visRenderizarItens() {
+        const termo = $.trim($('#visPesquisaProduto').val()).toLowerCase();
+        const tipoFiltro = $('#visFiltroDivergencia').val();
+        const filtrados = $.grep(visItens, function (item) {
+            const nome = (item.produto || '').toLowerCase();
+            const codigo = String(item.codigo_produto || '');
+            const okPesquisa = nome.includes(termo) || codigo.includes(termo);
+            let okFiltro = true;
+            if (tipoFiltro === 'DIVERGENTES') okFiltro = Number(item.diferenca) !== 0;
+            if (tipoFiltro === 'SEM') okFiltro = Number(item.diferenca) === 0 && item.status !== 'NAO_LOCALIZADO';
+            if (tipoFiltro === 'NAO_LOCALIZADOS') okFiltro = item.status === 'NAO_LOCALIZADO';
+            return okPesquisa && okFiltro;
+        });
+        const $tbody = $('#visTabelaItens').empty();
+        $.each(filtrados, function (_, item) {
+            const diferenca = Number(item.diferenca || 0);
+            const custoDiferenca = Number(item.custo_diferenca || 0);
+            let classeDif = 'text-secondary';
+            let classeCusto = 'text-secondary';
+            let badge = '<span class="badge bg-success-subtle text-success">Sem divergência</span>';
+            if (diferenca > 0) {
+                classeDif = classeCusto = 'text-success fw-bold';
+                badge = '<span class="badge bg-success-subtle text-success">Aumento</span>';
+            } else if (diferenca < 0) {
+                classeDif = classeCusto = 'text-danger fw-bold';
+                badge = '<span class="badge bg-danger-subtle text-danger">Redução</span>';
+            }
+            if (item.status === 'NAO_LOCALIZADO') {
+                badge = '<span class="badge bg-danger">Não localizado</span>';
+                classeDif = 'text-danger fw-bold';
+            } else if (item.status === 'NAO_CONTADO') {
+                badge = '<span class="badge bg-secondary">Pendente</span>';
+                classeDif = classeCusto = 'text-secondary';
+            }
+            if (custoDiferenca === 0) classeCusto = 'text-secondary';
+            const motivoHtml = item.motivo_nao_localizado ? `<div class="small text-danger mt-1">${visEscapar(item.motivo_nao_localizado)}</div>` : '';
+            $tbody.append($('<tr>').html(`
+                <td>
+                    <div class="fw-semibold">${visEscapar(item.produto)}</div>
+                    <div class="small text-muted">Código: ${visEscapar(item.codigo_produto)}</div>
+                    ${motivoHtml}
+                </td>
+                <td class="text-center">${visQtd(item.saldo_sistema)}</td>
+                <td class="text-center">${visQtd(item.quantidade_contada)}</td>
+                <td class="text-center ${classeDif}">${visDif(item.diferenca)}</td>
+                <td class="text-end text-nowrap">${visMoeda(item.custo_unitario)}</td>
+                <td class="text-end text-nowrap ${classeCusto}">${visMoeda(custoDiferenca)}</td>
+                <td class="text-center">${badge}</td>
+            `));
+        });
+        $('#visTabelaVazia').toggleClass('d-none', filtrados.length > 0);
+    }
+    function visCarregar(registro) {
+        const c = registro.revisao.conferencia;
+        visCodigoAtual = c.codigo;
+        $('#visualizarCodigo').text('Conferência #' + c.codigo);
+        $('#visCodigo').text('#' + c.codigo);
+        $('#visTipo').text(c.tipo);
+        $('#visFilial').text(c.filial);
+        $('#visEstoque').text(c.estoque);
+        $('#visSituacao').text(c.situacao);
+        $('#visResponsavel').text(c.responsavel);
+        $('#visDataAbertura').text(c.data_abertura || '-');
+        $('#visDataFinalizacao').text(c.data_finalizacao || '-');
+        $('#visDataAprovacao').text(c.data_aprovacao || '-');
+        $('#visTotalItens').text(c.total_itens);
+        $('#visTotalDivergencias').text(c.total_divergencias);
+        $('#visTotalNaoLocalizados').text(c.total_nao_localizados);
+        $('#visTotalSemDivergencia').text(c.total_sem_divergencia);
+        $('#visTotalContados').text(c.total_contados);
+        $('#visTotalNaoContados').text(c.total_nao_contados);
+        const totalItens = Number(c.total_itens || 0);
+        const percentual = totalItens > 0 ? Math.round((Number(c.total_contados || 0) / totalItens) * 100) : 0;
+        $('#visPercentualContagem').text(percentual + '%');
+        $('#visBarraContagem').css('width', percentual + '%').attr('aria-valuenow', percentual);
+        $('#visAjustesPositivos').text(visQtd(c.ajustes_positivos));
+        $('#visAjustesNegativos').text(visQtd(c.ajustes_negativos));
+        $('#visSaldoLiquido').text(visDif(c.saldo_liquido));
+        $('#visCustoConferido').text(visMoeda(c.total_custo_conferido));
+        $('#visCustoDiferencasPositivas').text(visMoeda(c.custo_diferencas_positivas));
+        $('#visCustoDiferencasNegativas').text(visMoeda(c.custo_diferencas_negativas));
+        const custoLiquido = Number(c.total_custo_dif || 0);
+        const classeCusto = custoLiquido > 0 ? 'text-success' : custoLiquido < 0 ? 'text-danger' : 'text-secondary';
+        $('#visCustoDiferencaLiquida').text(visMoeda(custoLiquido)).removeClass('text-success text-danger text-secondary').addClass(classeCusto);
+        if (c.observacao) {
+            $('#visObservacao').text(c.observacao);
+            $('#visObservacaoContainer').removeClass('d-none');
+        } else {
+            $('#visObservacaoContainer').addClass('d-none');
+        }
+        visItens = registro.revisao.itens || [];
+        visRenderizarItens();
+    }
+    $(document).on('click', '.btnVisualizarConferencia', function () {
+        const id = $(this).data('id');
+        const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVisualizarConferencia'));
+        visResetar();
+        modal.show();
+        $.ajax({url: '/conferencias/lista_ajax/',type: 'GET',dataType: 'json',data: { id: id }}).done(function (response) {
+            const registro = (response.dados || []).find(item => String(item.id) === String(id));
+            if (!registro || !registro.revisao) {
+                $('#erroConferencia').removeClass('d-none').text('Conferência não encontrada.');
+                return;
+            }
+            visCarregar(registro);
+            $('#conteudoConferencia').removeClass('d-none');
+        }).fail(function () {
+            $('#erroConferencia').removeClass('d-none').text('Erro ao carregar os dados da conferência.');
+        }).always(function () {
+            $('#loadingConferencia').addClass('d-none');
+        });
+    });
+    $(document).on('input', '#visPesquisaProduto', visRenderizarItens);
+    $(document).on('change', '#visFiltroDivergencia', visRenderizarItens);
+    $(document).on('click', '#btnImprimirVisualizacao', function () {
+        if (!visCodigoAtual) {
+            alert('Não foi possível identificar a conferência.');
+            return;
+        }
+        window.open(`/conferencias/pdf/${visCodigoAtual}/`, '_blank');
+    });
+    const campoCodigo = $('#campoCodigoBarras');
+    const resultadoLeitura = $('#resultadoLeitura');
+    let processandoLeitura = false;
+    let filaLeituras = [];
+    // CSRF
+    function obterCSRF() {
+        return $('input[name="csrfmiddlewaretoken"]').first().val();
+    }
+    // FORMATAÇÃO
+    function numeroBR(valor) {
+        const numero = Number(valor || 0);
+        return numero.toLocaleString('pt-BR', {minimumFractionDigits: 3,maximumFractionDigits: 3});
+    }
+    function converterNumero(valor) {
+        if (valor === null || valor === undefined || valor === '') {
+            return 0;
+        }
+        return Number(String(valor).replace(',', '.')) || 0;
+    }
+    function mostrarMensagem(tipo, mensagem) {
+        const cores = {sucesso: 'alert-success',erro: 'alert-danger',aviso: 'alert-warning',info: 'alert-info'};
+        const classe = cores[tipo] || 'alert-info';
+        resultadoLeitura.html(`
+            <div class="alert ${classe} py-2 mb-0">${mensagem}</div>
+        `);
+    }
+    // ATUALIZAR UMA LINHA DA TABELA
+    function atualizarLinhaConferencia(itemId, quantidade, diferenca, status, motivo = '', observacao = '') {
+        const linha = $(`.linhaProduto[data-item="${itemId}"]`);
+        if (!linha.length) {
+            return;
+        }
+        const campo = linha.find('.campoQuantidade');
+        campo.val(Number(quantidade).toFixed(3));
+        campo.prop('readonly', status === 'CONTADO' || status === 'NAO_LOCALIZADO');
+        campo.data('ultimo-valor-salvo', String(quantidade));
+        linha.attr('data-status', status);
+        // Diferença
+        const possuiDivergencia = Math.abs(Number(diferenca)) > 0.000001;
+        linha.find('.celulaDiferenca').html(`<span class="fw-semibold ${possuiDivergencia ? 'text-danger' : 'text-success'}">${numeroBR(diferenca)}</span>`);
+        // Situação
+        const celulaSituacao = linha.find('.celulaSituacao');
+        if (status === 'CONTADO') {
+            celulaSituacao.html(`<span class="badge bg-success">Contado</span>`);
+        } else if (status === 'NAO_LOCALIZADO') {
+            celulaSituacao.html(`<span class="badge bg-warning text-dark">Não localizado</span>`);
+        } else {
+            celulaSituacao.html(`<span class="badge bg-secondary">Pendente</span>`);
+        }
+        // Ação
+        const celulaAcao = linha.find('.celulaAcao');
+        if (status === 'NAO_CONTADO') {
+            celulaAcao.html(`
+                <button type="button" class="btn btn-sm btn-outline-warning btnNaoLocalizado" data-item="${itemId}" title="Marcar produto como não localizado">
+                    <i class="fa-solid fa-location-crosshairs me-1"></i> Não localizado
+                </button>
+            `);
+        } else if (status === 'NAO_LOCALIZADO') {
+            celulaAcao.html(`<span class="text-muted small"><i class="fa-solid fa-check me-1"></i> Registrado</span>`);
+        } else {
+            celulaAcao.html(`<span class="text-muted small">-</span>`);
+        }
+        // Informações adicionais na coluna do produto
+        const celulaProduto = linha.find('td:first');
+        celulaProduto.find('.infoNaoLocalizado').remove();
+        if (status === 'NAO_LOCALIZADO') {
+            const informacoes = $('<div>', {class: 'small text-warning mt-1 infoNaoLocalizado'});
+            informacoes.append($('<div>').text(motivo || 'Produto não localizado'));
+            if (observacao) {
+                informacoes.append($('<div>').text(observacao));
+            }
+            celulaProduto.append(informacoes);
+        }
+        atualizarIndicadores();
+    }
+    // ATUALIZAR INDICADORES
+    function atualizarIndicadores() {
+        const linhas = $('.linhaProduto');
+        const totalProdutos = linhas.length;
+        let produtosContados = 0;
+        let quantidadeFisica = 0;
+        let quantidadeEsperada = 0;
+        let divergencias = 0;
+        linhas.each(function () {
+            const linha = $(this);
+            const saldo = converterNumero(linha.attr('data-saldo'));
+            const status = linha.attr('data-status');
+            const quantidade = converterNumero(linha.find('.campoQuantidade').val());
+            quantidadeEsperada += saldo;
+            if (status === 'CONTADO' || status === 'NAO_LOCALIZADO') {
+                produtosContados++;
+                quantidadeFisica += quantidade;
+                if (Math.abs(quantidade - saldo) > 0.000001) {
+                    divergencias++;
+                }
+            }
+        });
+        const percentual = totalProdutos > 0 ? (produtosContados / totalProdutos) * 100 : 0;
+        $('#totalProdutosContados').text(produtosContados);
+        $('#totalQuantidadeLida').text(numeroBR(quantidadeFisica));
+        $('#totalQuantidadeEsperada').text(numeroBR(quantidadeEsperada));
+        $('#totalDivergencias').text(divergencias);
+        $('#percentualContagem').text(percentual.toFixed(2).replace('.', ',') + '%');
+        $('#barraProgressoContagem').css('width', percentual + '%').attr('aria-valuenow', percentual);
+        $('#progressoContagemResumo').text(`${produtosContados} de ${totalProdutos} produtos`);
+    }
+    // MARCAR PRODUTO COMO NÃO LOCALIZADO
+    const elementoModalNaoLocalizado = document.getElementById('modalNaoLocalizado');
+    const modalNaoLocalizado = elementoModalNaoLocalizado ? bootstrap.Modal.getOrCreateInstance(elementoModalNaoLocalizado) : null;
+    // Abrir modal
+    $(document).on('click', '.btnNaoLocalizado', function () {
+        const botao = $(this);
+        const itemId = botao.data('item');
+        const nomeProduto = botao.closest('tr').find('td:first .fw-semibold').text().trim();
+        $('#itemNaoLocalizadoId').val(itemId);
+        $('#nomeProdutoNaoLocalizado').text(nomeProduto);
+        $('#motivoNaoLocalizado').val('');
+        $('#observacaoNaoLocalizado').val('');
+        $('#motivoNaoLocalizado').removeClass('is-invalid');
+        modalNaoLocalizado.show();
+    });
+    // Confirmar não localização
+    $('#btnConfirmarNaoLocalizado').on('click', function () {
+        const botao = $(this);
+        const itemId = $('#itemNaoLocalizadoId').val();
+        const motivo = $('#motivoNaoLocalizado').val();
+        const observacao = $('#observacaoNaoLocalizado').val().trim();
+        if (!motivo) {
+            $('#motivoNaoLocalizado').addClass('is-invalid').trigger('focus');
+            return;
+        }
+        $('#motivoNaoLocalizado').removeClass('is-invalid');
+        if (botao.data('processando')) {
+            return;
+        }
+        botao.data('processando', true);
+        botao.prop('disabled', true);
+        botao.html(`<span class="spinner-border spinner-border-sm me-1"></span> Registrando...`);
+        $.ajax({url: URL_MARCAR_NAO_LOCALIZADO,type: 'POST',data: {item_id: itemId,motivo: motivo,observacao: observacao,csrfmiddlewaretoken: obterCSRF()},
+            success: function (resposta) {
+                if (!resposta.sucesso) {
+                    mostrarMensagem('erro',resposta.erro || 'Não foi possível registrar o produto.');
+                    return;
+                }
+                atualizarLinhaConferencia(resposta.item_id,resposta.quantidade,resposta.diferenca,resposta.status,resposta.motivo,resposta.observacao);
+                modalNaoLocalizado.hide();
+                mostrarMensagem('aviso','Produto registrado como não localizado. Quantidade física: 0,000.');
+            },
+            error: function (xhr) {
+                const resposta = xhr.responseJSON;
+                mostrarMensagem('erro',resposta?.erro || 'Erro ao registrar produto não localizado.');
+            },
+            complete: function () {
+                botao.data('processando', false);
+                botao.prop('disabled', false);
+                botao.html(`<i class="fa-solid fa-check me-1"></i> Confirmar não localização`);
+            }
+        });
+    });
+    // SALVAR QUANTIDADE MANUAL
+    function salvarQuantidade(campo) {
+        const itemId = campo.data('item');
+        const quantidade = campo.val();
+        if (quantidade === '') {
+            campo.addClass('is-invalid');
+            return;
+        }
+        if (campo.data('salvando')) {
+            return;
+        }
+        const valor = converterNumero(quantidade);
+        if (!Number.isFinite(valor) || valor < 0) {
+            campo.addClass('is-invalid');
+            return;
+        }
+        campo.removeClass('is-invalid');
+        const valorAnterior = campo.data('ultimo-valor-salvo');
+        if (valorAnterior !== undefined && String(valor) === String(converterNumero(valorAnterior))) {
+            return;
+        }
+        // Só bloqueia depois de validar tudo.
+        campo.data('salvando', true);
+        if (!Number.isFinite(valor) || valor < 0) {
+            campo.addClass('is-invalid');
+            return;
+        }
+        campo.removeClass('is-invalid');
+        // Evita requisições desnecessárias.
+        if (valorAnterior !== undefined && String(valor) === String(valorAnterior)) {
+            return;
+        }
+        campo.prop('disabled', true);
+        $.ajax({url: URL_ATUALIZAR_QUANTIDADE,type: 'POST',data: {item_id: itemId,quantidade: String(quantidade).replace(',', '.'),csrfmiddlewaretoken: obterCSRF()},
+            success: function (resposta) {
+                if (!resposta.sucesso) {
+                    mostrarMensagem('erro', resposta.erro);
+                    return;
+                }
+                campo.data('ultimo-valor-salvo',resposta.quantidade);
+                atualizarLinhaConferencia(resposta.item_id,resposta.quantidade,resposta.diferenca,resposta.status);
+                mostrarMensagem('sucesso','Quantidade atualizada com sucesso.');
+            },
+            error: function (xhr) {
+                const resposta = xhr.responseJSON;
+                mostrarMensagem('erro', resposta?.mensagem || resposta?.erro || 'Erro ao processar o código informado.');
+            },
+            complete: function () {
+                campo.data('salvando', false);
+                campo.prop('disabled', false);
+            }
+        });
+    }
+    // Salvar ao confirmar a alteração do campo.
+    $(document).on('change', '.campoQuantidade', function () {
+        salvarQuantidade($(this));
+    });
+    // LEITURA DE CÓDIGO DE BARRAS
+    function adicionarLeitura() {
+        const codigo = campoCodigo.val().trim();
+        if (!codigo) {
+            campoCodigo.focus();
+            return;
+        }
+        filaLeituras.push(codigo);
+        campoCodigo.val('');
+        processarFilaLeituras();
+    }
+    function processarFilaLeituras() {
+        if (processandoLeitura || filaLeituras.length === 0) {
+            return;
+        }
+        processandoLeitura = true;
+        const codigo = filaLeituras.shift();
+        $('#btnLerCodigo').prop('disabled', true);
+        $.ajax({url: URL_LER_CODIGO,type: 'POST',data: {codigo: codigo,csrfmiddlewaretoken: obterCSRF()},
+            success: function (resposta) {
+                if (!resposta.sucesso) {
+                    mostrarMensagem('erro', resposta.mensagem || resposta.erro);
+                    return;
+                }
+                atualizarLinhaConferencia(resposta.item_id,resposta.quantidade,resposta.diferenca,resposta.status || 'CONTADO'
+                );
+                mostrarMensagem('sucesso',`<strong>${resposta.produto}</strong> contado com sucesso.Quantidade física: <strong>${numeroBR(resposta.quantidade)}</strong>`);
+            },
+            error: function (xhr) {
+                const resposta = xhr.responseJSON;
+                mostrarMensagem('erro', resposta?.mensagem || resposta?.erro || 'Erro ao processar o código informado.');
+            },
+            complete: function () {
+                processandoLeitura = false;
+                $('#btnLerCodigo').prop('disabled', false);
+                processarFilaLeituras();
+                if (filaLeituras.length === 0) {
+                    campoCodigo.focus();
+                }
+            }
+        });
+    }
+    // Botão de leitura.
+    $('#btnLerCodigo').on('click', function () {
+        adicionarLeitura();
+    });
+    // Leitor USB normalmente envia Enter ao terminar a leitura.
+    campoCodigo.on('keydown', function (event) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            adicionarLeitura();
+        }
+    });
+    // PESQUISA DE PRODUTOS
+    $('#pesquisarProduto').on('input', function () {
+        const pesquisa = $(this).val().toLowerCase().trim();
+        $('.linhaProduto').each(function () {
+            const texto = $(this).text().toLowerCase();
+            $(this).toggle(texto.includes(pesquisa));
+        });
+    });
+    // INICIALIZAÇÃO
+    $('.campoQuantidade').each(function () {
+        const campo = $(this);
+        if (campo.val() !== '') {
+            campo.data('ultimo-valor-salvo',String(campo.val()).replace(',', '.'));
+        }
+    });
+    atualizarIndicadores();
+    if (campoCodigo.length) {
+        campoCodigo.focus();
+    }
+    // PESQUISA DE PRODUTOS
+    $('#pesquisarProduto').on('input', function () {
+        const termo = $(this).val().toLowerCase().trim();
+        $('.linhaProduto').each(function () {
+            const texto = $(this).text().toLowerCase();
+            $(this).toggle(texto.includes(termo));
+        });
+    });
+    // MODAL DE CONFIRMAÇÃO PARA INICIAR CONTAGEM
+    const formIniciar = $('#formIniciarContagem');
+    const modalElemento = $('#modalIniciarContagem');
+    const btnConfirmar = $('#btnConfirmarInicio');
+    if (formIniciar.length && modalElemento.length && btnConfirmar.length ) {
+        const modalIniciar = bootstrap.Modal.getOrCreateInstance(modalElemento[0]);
+        // Impede o envio direto do formulário.
+        formIniciar.on('submit', function (event) {
+            event.preventDefault();
+            modalIniciar.show();
+        });
+        // Confirma e envia o formulário.
+        btnConfirmar.on('click', function () {
+            btnConfirmar.prop('disabled', true);
+            btnConfirmar.html(`<span class="spinner-border spinner-border-sm me-1"></span> Iniciando...`);
+            // Envio nativo do formulário, sem disparar novamente o evento submit que abre o modal.
+            HTMLFormElement.prototype.submit.call(formIniciar[0]);
+        });
+        // Restaura o botão caso o usuário feche o modal.
+        modalElemento.on('hidden.bs.modal', function () {
+            btnConfirmar.prop('disabled', false);
+            btnConfirmar.html(`<i class="fa-solid fa-play me-1"></i> Sim, iniciar contagem`);
+        });
+    }
+    // CONFIRMAR FINALIZAÇÃO DA CONTAGEM
+    $('#btnConfirmarFinalizacao').on('click', function () {
+        const botao = $(this);
+        botao.prop('disabled', true);
+        botao.html(`<i class="fa-solid fa-spinner fa-spin me-1"></i> Finalizando...`);
+        $('#formFinalizarContagem').trigger('submit');
+    });
     // Kanban
     function alterarStatus(codigo,status){
         $.ajax({url:"/orcamentos/ajax/alterar_status_k/", type:"POST", data:{codigo:codigo, status:status, csrfmiddlewaretoken:$("[name=csrfmiddlewaretoken]").val()},
@@ -495,6 +1629,59 @@ $(document).ready(function() {
         if (typeof input === 'object' && input.value !== undefined) {input.value = formatado;}
         return formatado;
     }
+    function normalizarNumero3(valor) {
+        if (valor === '' || valor === null || valor === undefined) {
+            return '0,000';
+        }
+        let num = parseBR(valor);
+        if (isNaN(num)) num = 0;
+        return formatInputBR3(num);
+    }
+    function formatBR3(valor) {
+        const num = parseBR(valor);
+        return num.toLocaleString('pt-BR', {minimumFractionDigits: 3,maximumFractionDigits: 3});
+    }
+    function formatInputBR3(valor) {
+        const num = parseBR(valor);
+        return num.toFixed(3).replace('.', ',');
+    }
+    function aplicarMascara3(input) {
+        if (!input) return;
+        let valor = '';
+        if (typeof input === 'object' && input.value !== undefined) {
+            valor = input.value;
+        } else {
+            valor = String(input);
+        }
+        valor = valor.replace(/\D/g, '');
+        if (!valor) {
+            if (typeof input === 'object' && input.value !== undefined) {
+                input.value = '0,000';
+            }
+            return '0,000';
+        }
+        let num = parseInt(valor, 10) / 1000;
+        let formatado = num.toLocaleString('pt-BR', {minimumFractionDigits: 3,maximumFractionDigits: 3});
+        if (typeof input === 'object' && input.value !== undefined) {
+            input.value = formatado;
+        }
+        return formatado;
+    }
+    let selectors3 = '.campo-3-casas, #estoque-quantidade, #estoque-minimo, #estoque-maximo';
+    $(document).on('input', selectors3, function() {
+        aplicarMascara3(this);
+    });
+    $(document).on('blur', selectors3, function() {
+        const valor = parseBR($(this).val()) || 0;
+        $(this).val(formatBR3(valor));
+    });
+    $(selectors3).each(function() {
+        if ($(this).val() !== '') {
+            $(this).val(formatBR3($(this).val()));
+        } else {
+            $(this).val('0,000');
+        }
+    });
     // Teste para Abertura de Caixa
     $(function () {
         const $container = $('#formas-container');
@@ -2122,7 +3309,7 @@ $(document).ready(function() {
     });
     // NOVO TESTE
     $(function () {
-        const seletorDatasGerais = '[id^="dt_pag_cr-"], [id^="cel-dt-"], [id^="dt_pag_cp-"], #id_dt_nascimento, #id_dt_fundacao, #data_inicio1, #data_emi_ini1, #data_emi_fim1, #data_ent_ini1, #data_ent_fim1, #data_inst_ini1, #data_inst_fim1, #data_inicio2, #data_fim2, .inp-vencimento, #data_fim1, #id_data_vencimento, #dt_efet_ent, #inpDtPriParc, #id_dt_inicio, #data, #id_dt_emi, #id_dt_prev_instalacao, #id_dt_ent, #id_dt_venc, #id_data_certificado, #id_data_emissao, #id_data_emissao1, #id_data_entrega, #id_data_nascimento_administrador, #id_data_nascimento, #id_data_doc, #id_data_prop, #id_data_aniversario, #id_dt_visita, #id_px_visita, #dtVisita, #pxVisita';
+        const seletorDatasGerais = '[id^="dt_pag_cr-"], [id^="cel-dt-"], [id^="dt_pag_cp-"], #id_dt_nascimento, #id_dt_fundacao, #data_inicio1, #data_emi_ini1, #data_emi_fim1, #data_ent_ini1, #data_ent_fim1, #data_inst_ini1, #data_inst_fim1, #data_inicio2, .cmp-dt, #data_parados, #data_fim2, .inp-vencimento, #data_fim1, #id_data_vencimento, #dt_efet_ent, #inpDtPriParc, #id_dt_inicio, #data, #id_dt_emi, #id_dt_prev_instalacao, #id_dt_ent, #id_dt_venc, #id_data_certificado, #id_data_emissao, #id_data_emissao1, #id_data_entrega, #id_data_nascimento_administrador, #id_data_nascimento, #id_data_doc, #id_data_prop, #id_data_aniversario, #id_dt_visita, #id_px_visita, #dtVisita, #pxVisita';
         $(seletorDatasGerais).datepicker({
             changeMonth: true, changeYear: true, dateFormat: "dd/mm/yy",  monthNamesShort: ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"], dayNamesMin: ["Do", "2ª", "3ª", "4ª", "5ª", "6ª", "Sá"]
         });
@@ -2143,252 +3330,226 @@ $(document).ready(function() {
     });
     $(document).on('shown.bs.modal', '[id^="efetivarModal-"]', function () {
         iniciarLoading();
-        const $modal      = $(this);
-        const entradaId   = this.id.replace('efetivarModal-', '');
-        const $inpParc        = $modal.find('#inpParc');
-        const $inpDiasPriParc = $modal.find('#inpDiasPriParc');
-        const $inpIntervalo   = $modal.find('#inpIntervalo');
-        const $dtEfetivacao   = $modal.find('#dt_efet_ent');
-        const $inpDtPriParc   = $modal.find('#inpDtPriParc');
-        const $previewArea    = $modal.find(`#preview-parcelas-${entradaId}`);
-        const $previewBody    = $modal.find(`#preview-parcelas-body-${entradaId}`);
-        const $previewTotal   = $modal.find(`#preview-parcelas-total-${entradaId}`);
-        // ── Valores default ──────────────────────────────────────────────
-        setTimeout(() => {
-            if (!$inpParc.val())        $inpParc.val('1');
-            if (!$inpDiasPriParc.val()) $inpDiasPriParc.val('30');
-            if (!$inpIntervalo.val())   $inpIntervalo.val('30');
-            if (!$dtEfetivacao.val())   $dtEfetivacao.val(obterDataAtual2());
-            if ($dtEfetivacao.val())    $inpDtPriParc.val(addDtInterv($dtEfetivacao.val(), $inpDiasPriParc.val()));
-        }, 150);
-        // ── Botão Gerar parcelas manualmente ────────────────────────────────
-        $modal.find('.btn-gerar-parcelas').off('click.gerar').on('click.gerar', function () {
-            const dtEfetiv    = $dtEfetivacao.val();
-            const diasPri     = parseInt($inpDiasPriParc.val()) || '1';
-            const intervalo   = parseInt($inpIntervalo.val())   || '30';
-            const qtdParc     = parseInt($inpParc.val())        || '1';
-            const dtPriParc   = $inpDtPriParc.val();  // DD/MM/YYYY
-            const tpCobId     = $modal.find('#selTpCob').val();
-            const tpCobLabel  = $modal.find('#selTpCob option:selected').text();
-
-            if (!dtPriParc) {
-                toast('Informe a data da 1ª parcela!', 'warning');
-                return;
+        try {
+            const $modal          = $(this);
+            const entradaId       = this.id.replace('efetivarModal-', '');
+            const $inpParc        = $modal.find('#inpParc');
+            const $inpDiasPriParc = $modal.find('#inpDiasPriParc');
+            const $inpIntervalo   = $modal.find('#inpIntervalo');
+            const $dtEfetivacao   = $modal.find('#dt_efet_ent');
+            const $inpDtPriParc   = $modal.find('#inpDtPriParc');
+            const $previewArea    = $modal.find(`#preview-parcelas-${entradaId}`);
+            const $previewBody    = $modal.find(`#preview-parcelas-body-${entradaId}`);
+            const $previewTotal   = $modal.find(`#preview-parcelas-total-${entradaId}`);
+            // ── Carrega duplicatas do JSON embutido (ANTES de tudo) ─────────
+            let duplicatas = [];
+            const script = document.getElementById(`cobrancas-json-${entradaId}`);
+            if (script) {
+                try {
+                    const raw = (script.textContent || '').trim();
+                    duplicatas = raw && raw !== 'None' ? JSON.parse(raw) : [];
+                    if (!Array.isArray(duplicatas)) duplicatas = [];
+                } catch (e) {
+                    console.error('Erro ao ler cobrancas-json:', e);
+                    duplicatas = [];
+                }
             }
-            if (!tpCobId) {
-                toast('Selecione um tipo de cobrança!', 'warning');
-                return;
-            }
-
-            // Se já existem parcelas (do XML ou de geração anterior), confirma substituição
-            if (duplicatas.length > 0) {
-                if (!confirm(`Já existem ${duplicatas.length} parcela(s). Deseja substituí-las?`)) return;
-            }
-
-            // Calcula o total da entrada para dividir em partes iguais
-            const totalEntrada = parseBR($modal.find('#total_entrada').val()) || 0;
-            const valorParc    = totalEntrada > 0 ? (totalEntrada / qtdParc) : 0;
-
-            // Gera as parcelas
-            duplicatas = [];
-            const dtBase = brParaIso(dtPriParc);
-
-            for (let i = 0; i < qtdParc; i++) {
-                const dtVenc = adicionarDias(dtBase, i === 0 ? 0 : intervalo * i);
-                duplicatas.push({
-                    numero:         `${String(i + 1).padStart(3, '0')}`,
-                    tp_conta:       tpCobId,
-                    tp_conta_label: tpCobLabel.trim(),
-                    vencimento:     dtVenc,
-                    valor:          valorParc.toFixed(2),
+            console.log('Parcelas do XML:', duplicatas);
+            // ── Funções de renderização e recálculo ─────────────────────────
+            function recalcularTotal() {
+                const total = duplicatas.reduce((acc, d) => acc + (parseBR(d.valor) || 0), 0);
+                $previewTotal.text(formatBR(total));
+                $inpParc.val(duplicatas.length);
+                $previewBody.find('tr').each(function (i) {
+                    $(this).find('td:first').text(i + 1);
                 });
             }
-
+            function renderLinhas() {
+                $previewBody.empty();
+                duplicatas.forEach((dup, i) => {
+                    const valor = parseBR(dup.valor) || 0;
+                    const $tr = $(`
+                        <tr data-idx="${i}">
+                            <td class="text-center">${i + 1}</td>
+                            <td class="text-center" data-campo="numero">${dup.numero || '-'}</td>
+                            <td class="text-center editavel" data-campo="tp_conta">${dup.tp_conta_label || dup.tp_conta || '-'}</td>
+                            <td class="text-center editavel" data-campo="vencimento">${isoParaBrCompleto(dup.vencimento)}</td>
+                            <td class="text-end editavel" data-campo="valor">${formatBR(valor)}</td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-danger btn-excluir-parcela" title="Excluir parcela">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    `);
+                    $previewBody.append($tr);
+                });
+                recalcularTotal();
+                bindEventos();
+            }
+            function bindEventos() {
+                // ── Exclusão ────────────────────────────────────────────────
+                $previewBody.find('.btn-excluir-parcela').off('click').on('click', function () {
+                    const idx = $(this).closest('tr').data('idx');
+                    if (duplicatas.length <= 1) {
+                        toast('É necessário manter ao menos uma parcela!', 'warning');
+                        return;
+                    }
+                    duplicatas.splice(idx, 1);
+                    renderLinhas();
+                });
+                // ── Edição inline ───────────────────────────────────────────
+                $previewBody.find('td.editavel').off('click').on('click', function () {
+                    const $td = $(this);
+                    if ($td.find('input, select').length) return; // já em edição
+                    const campo    = $td.data('campo');
+                    const idx      = $td.closest('tr').data('idx');
+                    const valAtual = duplicatas[idx][campo] || '';
+                    let $input;
+                    if (campo === 'vencimento') {
+                        $input = $(`<input type="text" class="form-control form-control-sm text-center p-0" maxlength="10" placeholder="DD/MM/AAAA" id="cel-dt-${idx}" value="${isoParaBrCompleto(valAtual)}">`);
+                        $input.datepicker({
+                            changeMonth: true, changeYear: true, dateFormat: "dd/mm/yy",monthNamesShort: ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"],
+                            dayNamesMin: ["Do","2ª","3ª","4ª","5ª","6ª","Sá"]
+                        });
+                        $input.on('blur keydown', function (e) {
+                            if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== 'Escape') return;
+                            if (e.key === 'Escape') { renderLinhas(); return; }
+                            const isoNovo = brParaIso($input.val().trim());
+                            if (!isoNovo) {
+                                $input.addClass('is-invalid').focus();
+                                return;
+                            }
+                            duplicatas[idx].vencimento = isoNovo;
+                            renderLinhas();
+                        });
+                    } else if (campo === 'valor') {
+                        const numAtual = parseBR(duplicatas[idx].valor) || 0;
+                        $input = $(`<input type="text" id="cel-parcela-${idx}" class="form-control form-control-sm text-end p-0" value="${formatBR(numAtual)}">`);
+                        $input.on('blur keydown', function (e) {
+                            if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== 'Escape') return;
+                            if (e.key === 'Escape') { renderLinhas(); return; }
+                            const novo = parseBR($input.val());
+                            if (isNaN(novo) || novo <= 0) {
+                                $input.addClass('is-invalid').focus();
+                                return;
+                            }
+                            duplicatas[idx].valor = novo.toFixed(2);
+                            renderLinhas();
+                        });
+                    } else if (campo === 'tp_conta') {
+                        const opAtual  = duplicatas[idx].tp_conta || '';
+                        const lblAtual = duplicatas[idx].tp_conta_label || opAtual;
+                        $input = $(`
+                            <select class="form-select form-select-sm w-100" id="cel-tp-conta-${idx}">
+                                ${opAtual ? `<option value="${opAtual}" selected>${lblAtual}</option>` : ''}
+                            </select>
+                        `);
+                        $td.html($input);
+                        let selecionou = false;
+                        $input.select2({
+                            placeholder: opSel, allowClear: true, templateResult: rendOpt,templateSelection: d => d.text, language: lingSel,dropdownParent: $(document.body),
+                            ajax: ajSel2('/tp_cobrancas/lista_ajax/'),
+                        }).on('select2:open', focSel2);
+                        $input.on('select2:select', function (e) {
+                            selecionou = true;
+                            duplicatas[idx].tp_conta       = e.params.data.id;
+                            duplicatas[idx].tp_conta_label = e.params.data.text;
+                            renderLinhas();
+                        });
+                        $input.on('select2:clear', function () {
+                            selecionou = true;
+                            duplicatas[idx].tp_conta       = '';
+                            duplicatas[idx].tp_conta_label = '';
+                            renderLinhas();
+                        });
+                        $input.on('select2:close', function () {
+                            if (!selecionou) setTimeout(() => renderLinhas(), 200);
+                        });
+                        $input.select2('open');
+                        return;
+                    }
+                    $td.html($input);
+                    $input.focus().select();
+                });
+            }
+            // ── Botão Gerar parcelas manualmente ────────────────────────────
+            $modal.find('.btn-gerar-parcelas').off('click.gerar').on('click.gerar', function () {
+                const intervalo  = parseInt($inpIntervalo.val()) || 30;
+                const qtdParc    = parseInt($inpParc.val()) || 1;
+                const dtPriParc  = $inpDtPriParc.val(); // DD/MM/YYYY
+                const tpCobId    = $modal.find('#selTpCob').val();
+                const tpCobLabel = $modal.find('#selTpCob option:selected').text();
+                if (!dtPriParc) {
+                    toast('Informe a data da 1ª parcela!', 'warning');
+                    return;
+                }
+                if (!tpCobId) {
+                    toast('Selecione um tipo de cobrança!', 'warning');
+                    return;
+                }
+                if (duplicatas.length > 0) {
+                    if (!confirm(`Já existem ${duplicatas.length} parcela(s). Deseja substituí-las?`)) return;
+                }
+                const dtBase = brParaIso(dtPriParc);
+                if (!dtBase) {
+                    toast('Data da 1ª parcela inválida!', 'warning');
+                    return;
+                }
+                const totalEntrada = parseBR($modal.find('#total_entrada').val()) || 0;
+                const valorBase    = Math.floor((totalEntrada / qtdParc) * 100) / 100;
+                duplicatas = [];
+                let acumulado = 0;
+                for (let i = 0; i < qtdParc; i++) {
+                    const dtVenc = adicionarDias(dtBase, i === 0 ? 0 : intervalo * i);
+                    // última parcela absorve a diferença de centavos
+                    const valor = (i === qtdParc - 1) ? (totalEntrada - acumulado) : valorBase;
+                    acumulado += valor;
+                    duplicatas.push({numero: String(i + 1).padStart(3, '0'),tp_conta: tpCobId,tp_conta_label: tpCobLabel.trim(),vencimento: dtVenc,valor: valor.toFixed(2),});
+                }
+                renderLinhas();
+                $previewArea.slideDown(200);
+            });
+            // ── Sincroniza Dt. 1ª Parcela com efetivação + dias ─────────────
+            $modal.find('#dt_efet_ent, #inpDiasPriParc').off('change.efet').on('change.efet', function () {
+                const dtEfetiv = $dtEfetivacao.val();
+                const dias     = $inpDiasPriParc.val();
+                if (dtEfetiv && dias) {
+                    $inpDtPriParc.val(addDtInterv(dtEfetiv, dias));
+                }
+            });
+            // ── Submit: injeta as parcelas atuais (registrado SEMPRE) ───────
+            $modal.find('form').off('submit.parcelas').on('submit.parcelas', function () {
+                $(this).find('input[name="parcelas_json"]').remove();
+                $(this).append($('<input type="hidden" name="parcelas_json">').val(JSON.stringify(duplicatas)));
+            });
+            // ── Estado inicial ──────────────────────────────────────────────
+            if (!duplicatas.length) {
+                // Sem parcelas do XML: aplica valores padrão para geração manual
+                if (!$inpParc.val())        $inpParc.val('1');
+                if (!$inpDiasPriParc.val()) $inpDiasPriParc.val('30');
+                if (!$inpIntervalo.val())   $inpIntervalo.val('30');
+                if (!$dtEfetivacao.val())   $dtEfetivacao.val(obterDataAtual2());
+                if ($dtEfetivacao.val()) {
+                    $inpDtPriParc.val(addDtInterv($dtEfetivacao.val(), $inpDiasPriParc.val()));
+                }
+                $previewArea.hide();
+                return; // o finally fecha o loading
+            }
+            // Com parcelas do XML: preenche os controles com elas
+            if (!$dtEfetivacao.val()) $dtEfetivacao.val(obterDataAtual2());
+            $inpParc.val(duplicatas.length);
+            $inpIntervalo.val('');
+            $inpDiasPriParc.val('');
+            $inpDtPriParc.val(isoParaBrCompleto(duplicatas[0].vencimento));
             renderLinhas();
             $previewArea.slideDown(200);
-        });
-        // ── Sincroniza Dt. 1ª Parcela com efetivação + dias ─────────────
-        $modal.find('#dt_efet_ent, #inpDiasPriParc').off('change.efet').on('change.efet', function () {
-            const dtEfetiv = $modal.find('#dt_efet_ent').val();
-            const interv   = $modal.find('#inpDiasPriParc').val();
-            if (dtEfetiv && interv) {
-                $inpDtPriParc.val(addDtInterv(dtEfetiv, interv));
-            }
-        });
-
-        // ── Carrega duplicatas do JSON embutido ──────────────────────────
-        const script = document.getElementById(`cobrancas-json-${entradaId}`);
-        let duplicatas = [];
-        if (script) {
-            try {
-                duplicatas = JSON.parse(script.textContent);
-            } catch (e) {
-                console.error(e);
-            }
+        } catch (e) {
+            console.error('Erro no efetivarModal:', e);
+            toast('Erro ao carregar o modal de efetivação.', 'error');
+        } finally {
+            fecharLoading();
         }
-        if (!duplicatas.length) {
-            $previewArea.hide();
-            return;
-        }
-        // Preenche controles com os dados das duplicatas
-        $inpParc.val(duplicatas.length);
-        $inpIntervalo.val('');
-        $inpDiasPriParc.val('');
-        $inpDtPriParc.val(isoParaBrCompleto(duplicatas[0].vencimento));
-        // ── Funções de renderização e recálculo ──────────────────────────
-        function recalcularTotal() {
-            const total = duplicatas.reduce((acc, d) => acc + (parseBR(d.valor) || 0), 0);
-            $previewTotal.text(formatBR(total));
-            $inpParc.val(duplicatas.length);
-            // Atualiza numeração das linhas
-            $previewBody.find('tr').each(function (i) {
-                $(this).find('td:first').text(i + 1);
-            });
-        }
-        function renderLinhas() {
-            $previewBody.empty();
-            duplicatas.forEach((dup, i) => {
-                console.log(`renderLinhas — dup[${i}]:`, JSON.stringify(dup));
-                const valor = parseBR(dup.valor) || 0;
-                const $tr = $(`
-                    <tr data-idx="${i}">
-                        <td class="text-center">${i + 1}</td>
-                        <td class="text-center" data-campo="numero">${dup.numero || '-'}</td>
-                        <td class="text-center d-none" data-campo="num_tp_conta">
-                            <input type="hidden" value="${dup.num_tp_conta || ''}">
-                        </td>
-                        <td class="text-center editavel" data-campo="tp_conta">
-                            ${dup.tp_conta_label || dup.tp_conta || '-'}
-                        </td>
-                        <td class="text-center editavel" data-campo="vencimento">${isoParaBrCompleto(dup.vencimento)}</td>
-                        <td class="text-end editavel" data-campo="valor">${formatBR(valor)}</td>
-                        <td class="text-center">
-                            <button type="button" class="btn btn-link btn-sm p-0 text-danger btn-excluir-parcela" title="Excluir parcela">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
-                        </td>
-                    </tr>
-                `);
-                $previewBody.append($tr);
-            });
-            recalcularTotal();
-            bindEventos();
-        }
-        function bindEventos() {
-            // ── Exclusão ────────────────────────────────────────────────
-            $previewBody.find('.btn-excluir-parcela').off('click').on('click', function () {
-                const idx = $(this).closest('tr').data('idx');
-                if (duplicatas.length <= 1) {
-                    toast('É necessário manter ao menos uma parcela!', 'warning');
-                    return;
-                }
-                duplicatas.splice(idx, 1);
-                renderLinhas();
-            });
-            // ── Edição inline ────────────────────────────────────────────
-            $previewBody.find('td.editavel').off('click').on('click', function () {
-                const $td    = $(this);
-                if ($td.find('input').length) return; // já em edição
-                const campo  = $td.data('campo');
-                const idx    = $td.closest('tr').data('idx');
-                const valAtual = duplicatas[idx][campo] || '';
-                let $input;
-                if (campo === 'vencimento') {
-                    // Data: mostra DD/MM/YYYY e converte de/para ISO
-                    $input = $(`<input type="text" class="form-control form-control-sm text-center p-0" maxlength="10" placeholder="DD/MM/AAAA" id="cel-dt-${idx}" value="${isoParaBrCompleto(valAtual)}">`);
-                    $input.datepicker({
-                        changeMonth: true, changeYear: true, dateFormat: "dd/mm/yy",  monthNamesShort: ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"], dayNamesMin: ["Do", "2ª", "3ª", "4ª", "5ª", "6ª", "Sá"]
-                    });
-                    $input.on('blur keydown', function (e) {
-                        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== 'Escape') return;
-                        if (e.key === 'Escape') {
-                            renderLinhas(); return;
-                        }
-                        const digitado = $input.val().trim();
-                        const isoNovo  = brParaIso(digitado);
-                        if (!isoNovo) {
-                            $input.addClass('is-invalid');
-                            $input.focus();
-                            return;
-                        }
-                        duplicatas[idx].vencimento = isoNovo;
-                        renderLinhas();
-                    });
-                } else if (campo === 'valor') {
-                    // Valor numérico
-                    const numAtual = parseBR(duplicatas[idx].valor) || 0;
-                    $input = $(`<input type="text" id="cel-parcela-${idx}" class="form-control form-control-sm text-end p-0" value="${formatBR(numAtual)}">`);
-                    $input.on('blur keydown', function (e) {
-                        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== 'Escape') return;
-                        if (e.key === 'Escape') {
-                            renderLinhas(); return;
-                        }
-                        const novo = parseBR($input.val());
-                        if (isNaN(novo) || novo <= 0) {
-                            $input.addClass('is-invalid');
-                            $input.focus();
-                            return;
-                        }
-                        duplicatas[idx].valor = novo.toFixed(2);
-                        renderLinhas();
-                    });
-                } else if (campo === 'tp_conta') {
-                    const opAtual  = duplicatas[idx].tp_conta       || '';
-                    const lblAtual = duplicatas[idx].tp_conta_label || opAtual;
-                    $input = $(`
-                        <select class="form-select form-select-sm w-100" id="cel-tp-conta-${idx}">
-                            ${opAtual ? `<option value="${opAtual}" selected>${lblAtual}</option>` : ''}
-                        </select>
-                    `);
-                    $td.html($input);
-                    let selecionou = false;  // ← flag para distinguir seleção de cancelamento
-                    $input.select2({placeholder: opSel, allowClear: true, templateResult: rendOpt, templateSelection: d => d.text, language: lingSel, dropdownParent: $(document.body),  // ← troca aqui
-                        ajax: ajSel2('/tp_cobrancas/lista_ajax/'),
-                    }).on('select2:open', focSel2);
-                    $input.on('select2:select', function (e) {
-                        selecionou = true;
-                        duplicatas[idx].tp_conta       = e.params.data.id;
-                        duplicatas[idx].tp_conta_label = e.params.data.text;  // ← já vem do ajax
-                        console.log('select2:select:', e.params.data);        // confirma o que vem
-                        renderLinhas();
-                    });
-                    $input.on('select2:close', function () {
-                        if (!selecionou) {
-                            setTimeout(() => renderLinhas(), 200); // ← aguarda o select2:select processar
-                        }
-                    });
-                    $input.on('select2:select', function (e) {
-                        selecionou = true;  // ← marca antes de renderizar
-                        duplicatas[idx].tp_conta       = e.params.data.id;
-                        duplicatas[idx].tp_conta_label = e.params.data.text;
-                        renderLinhas();
-                    });
-                    $input.on('select2:clear', function () {
-                        selecionou = true;  // clear também é uma ação intencional
-                        duplicatas[idx].tp_conta       = '';
-                        duplicatas[idx].tp_conta_label = '';
-                        renderLinhas();
-                    });
-                    $input.select2('open');
-                    return;
-                }
-                $td.html($input);
-                $input.focus().select();
-            });
-        }
-        $modal.find('form').off('submit.parcelas').on('submit.parcelas', function () {
-            // Remove campo anterior se existir
-            $(this).find('input[name="parcelas_json"]').remove();
-            console.log(duplicatas);
-            // Injeta parcelas atuais
-            $(this).append(
-                $('<input type="hidden" name="parcelas_json">').val(JSON.stringify(duplicatas))
-            );
-        });
-        // ── Renderização inicial ─────────────────────────────────────────
-        renderLinhas();
-        $previewArea.slideDown(200);
-        fecharLoading();
     });
     // Limpa preview ao fechar o modal
     $(document).on('hidden.bs.modal', '[id^="efetivarModal-"]', function () {
@@ -4908,6 +6069,8 @@ $(document).ready(function() {
         const estoque_l = $('#xml-estoque option:selected').text();
         const vlUnit = parseBR(item.preco_unitario);
         const desconto = parseBR(item.desconto);
+        const codigoForn = item.codigo_fornecedor || '';
+        const descForn = item.descricao_fornecedor || '';
         const total = (qtd * vlUnit) - desconto;
         let resp = await carregarTabelasProdutoAjax(codigo);
         let tabelas = resp.tabelas || [];
@@ -4919,7 +6082,7 @@ $(document).ready(function() {
                     <div class="col-md-1 text-center mb-1 mb-md-0 acoes-col">
                         <input type="checkbox" class="form-check-input task-checkbox" name="multi" value="${codigo}" onclick="event.stopPropagation(); checkIfAllSelected(); updateMassChangesButton();">
                     </div>
-                    <div class="col-md-1 div-te-cod text-center fw-bold text-secondary descricao-col" data-label="Código:">#${codigo}<input type="hidden" name="produtos[${index}][codigo]" value="${codigo}"></div>
+                    <div class="col-md-1 div-te-cod text-center fw-bold text-secondary descricao-col" data-label="Código:">#${codigo}<input type="hidden" name="produtos[${index}][codigo]" value="${codigo}"><input type="hidden" name="produtos[${index}][codigo_fornecedor]" value="${codigoForn}"><input type="hidden" name="produtos[${index}][descricao_fornecedor]" value="${descForn.replace(/"/g, '&quot;')}"></div>
                     <div class="col-md-2 div-te-desc fw-bold descricao-col" data-label="Descrição:">${produto}<input type="hidden" name="produtos[${index}][produto]" value="${produto}"></div>
                     <div class="col-md-1 div-te-qtd fw-bold descricao-col" data-label="Quantidade:">${formatBR(qtd)}<input type="hidden" name="produtos[${index}][quantidade]" value="${qtd}"></div>
                     <div class="col-md-1 div-te-est fw-bold descricao-col" data-label="Estoque:">${estoque_l}<input type="hidden" name="produtos[${index}][estoque]" value="${estoque}"></div>
@@ -4983,7 +6146,7 @@ $(document).ready(function() {
         }
         iniciarLoading();
         for (const [index, item] of itensOrdenados.entries()) {
-            await adicionarProdutoEntradaXml({codigo: item.produto_vinculado.id, produto: item.produto_vinculado.descricao || item.descricao, quantidade: parseBR(item.quantidade || 0), preco_unitario: parseBR(item.valor_unitario || 0), desconto: parseBR(item.desconto || 0), estoque: estoque}, index);
+            await adicionarProdutoEntradaXml({codigo: item.produto_vinculado.id, produto: item.produto_vinculado.descricao || item.descricao, quantidade: parseBR(item.quantidade || 0), preco_unitario: parseBR(item.valor_unitario || 0), desconto: parseBR(item.desconto || 0), estoque: estoque, codigo_fornecedor: item.codigo_fornecedor || '', descricao_fornecedor: item.descricao || ''}, index);
         }
         calcTotalEntrada();
         const previewEl = document.getElementById('xmlPreviewModal');
@@ -10284,14 +11447,15 @@ $(document).ready(function() {
     });
     $('#id_serial, #id_nome_empresa, #id_nome_emp, #id_desc_prod').focus();
     // $('#loadingModal').modal({keyboard: true, backdrop: 'static'});
+    $('.select2-multiple').select2({width: '100%',placeholder: 'Selecione os tipos',closeOnSelect: false});
     // Fornecedores
     $('#fornecedor, #id_forn, #id_fornecedor, #id_forn_p').select2({
         placeholder:opSel, allowClear:true, minimumInputLength:1, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/fornecedores/lista_ajax/')}).on('select2:open', focSel2);
     // Vendedores
-    $('#dadosVendedor, #vendedor, #vendedor_r_ped, #id_vend, #id_vendedor').select2({
+    $('.select2-vendedor, #dadosVendedor, #vendedor, #vendedor_r_ped, #id_vend, #id_vendedor').select2({
         placeholder:opSel,allowClear:true,minimumInputLength:1,templateResult:rendOpt,templateSelection:d=>d.text,language:lingSel,ajax:ajSel2('/vendedores/lista_ajax/')}).on('select2:open', focSel2);
     // Clientes
-    $('#dadosCliente, #cliente, #id_cli, #id_cliente').select2({
+    $('.select2-cliente, #dadosCliente, #cliente, #id_cli, #id_cliente').select2({
         placeholder:opSel,allowClear:true,minimumInputLength:1,templateResult:rendOpt,templateSelection:d=>d.text,language:lingSel,ajax:ajSel2('/clientes/lista_ajax/')}).on('select2:open', focSel2);
     // Cidades
     $('#id_cidade_fil, #id_cidade').select2({
@@ -10300,8 +11464,27 @@ $(document).ready(function() {
     $('#id_uf').select2({
         placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/estados/lista_ajax/')}).on('select2:open', focSel2);
     // Estoques
-    $('#id_estoque_padrao, #id_estoque').select2({
-        placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/estoques/lista_ajax/')}).on('select2:open', focSel2);
+    $('.select2-estoque, #id_estoque_padrao').select2({
+        placeholder: opSel, allowClear: true, templateResult: rendOpt,
+        templateSelection: d => d.text, language: lingSel,
+        ajax: ajSel2('/estoques/lista_ajax/')
+    }).on('select2:open', focSel2);
+
+    // Estoque da conferência: envia a filial junto
+    const ajEstoque = ajSel2('/estoques/lista_ajax/');
+    const dataOriginal = ajEstoque.data;
+
+    ajEstoque.data = function (params) {
+        const base = dataOriginal ? dataOriginal(params) : { term: params.term };
+        base.filial = $('#id_filial').val();
+        return base;
+    };
+
+    $('#id_estoque').select2({
+        placeholder: opSel, allowClear: true, templateResult: rendOpt,
+        templateSelection: d => d.text, language: lingSel,
+        ajax: ajEstoque
+    }).on('select2:open', focSel2);
     // Informações
     $('#id_observacao_nfe').select2({
         placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/informacoes/lista_ajax/')}).on('select2:open', focSel2);
@@ -10309,10 +11492,10 @@ $(document).ready(function() {
     $('#id_produto').select2({
         placeholder:opSel, allowClear:true, minimumInputLength:1, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/produtos/lista_ajax1/')}).on('select2:open', focSel2);
     // Técnicos
-    $('#id_solicitante, #tecnico, #id_tec').select2({
+    $('.select2-tecnico, #id_solicitante, #tecnico, #id_tec').select2({
         placeholder:opSel, allowClear:true, minimumInputLength:1, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/tecnicos/lista_ajax/')}).on('select2:open', focSel2);
     // Filiais
-    $('#filial, #id_filial, #vinc_emp, #id_vinc_emp, [id^=filial_cr], [id^=filial_cp], #id_filial_user, #id_vinc_fil').select2({
+    $('.select2-filial, #filial, #id_filial, #empresa, #id_empresa, [id^=filial_cr], [id^=filial_cp], #id_filial_user, #id_vinc_fil').select2({
         placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/filiais/lista_ajax/')}).on('select2:open', focSel2);
     // Usuários
     $('#usuario').select2({
@@ -10336,7 +11519,7 @@ $(document).ready(function() {
     $('#id_tabelaEnt').select2({
         dropdownParent: $('#edProdModal'), placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/tabelas_preco/lista_ajax/')}).on('select2:open', focSel2);
     // Unidades
-    $('#unidade, #unidade1, #campo-unidade-produto').select2({
+    $('.select2-unidade, #unidade, #unidade1, #campo-unidade-produto').select2({
         placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/unidades/lista_ajax/')}).on('select2:open', focSel2);
     // Para o modal Criação individual
     $('#xml-produto-unidade').select2({
@@ -10367,10 +11550,10 @@ $(document).ready(function() {
     $('#selTpCob, #id_tp_conta, #id_tp_cobranca').select2({
         placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/tp_cobrancas/lista_ajax/')}).on('select2:open', focSel2);
     // Grupos
-    $('#grupo, #grupo1, #campo-grupo-produto').select2({
+    $('.select2-grupo, #grupo, #grupo1, #campo-grupo-produto').select2({
         placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/grupos/lista_ajax/')}).on('select2:open', focSel2);
     // Marcas
-    $('#marca, #marca1, #campo-marca-produto').select2({
+    $('.select2-marca, #marca, #marca1, #campo-marca-produto').select2({
         placeholder:opSel, allowClear:true, templateResult:rendOpt, templateSelection:d=>d.text, language:lingSel, ajax:ajSel2('/marcas/lista_ajax/')}).on('select2:open', focSel2);
     // Bairros
     $.fn.addNovoInline = function(opts) {
@@ -10383,12 +11566,10 @@ $(document).ready(function() {
             var $btnOk   = $wrap.find('[id^="btn-confirmar-"]');
             var $btnCan  = $wrap.find('[id^="btn-cancelar-"]');
             var $select  = $selArea.find('select');
-
             // ── Select2 ──────────────────────────────────
             if (opts.select2) {
                 $select.select2(opts.select2).on('select2:open', focSel2);
             }
-
             function abrir() {
                 $select.select2('close');
                 $selArea.hide(); $inpArea.show();
@@ -10403,30 +11584,26 @@ $(document).ready(function() {
                 var nome = $.trim($input.val());
                 if (!nome) { $input.focus(); return; }
                 $btnOk.prop('disabled', true);
-                $.post(opts.url, { nome: nome, csrfmiddlewaretoken: CSRF_TOKEN })
-                    .done(function(res) {
-                        if (res.erro) { alert(res.erro); return; }
-                        var $opt = $select.find('option[value="' + res.id + '"]');
-                        if ($opt.length) {
-                            $select.val(res.id);
-                        } else {
-                            $select.append(new Option(res.nome, res.id, true, true));
-                        }
-                        // Notifica o Select2 da mudança
-                        $select.trigger('change');
-                        toast('Registro criado com sucesso!', 'success');
-                        if (!res.criado) {
-                            alert('"' + res.nome + '" já existe e foi selecionado.');
-                        }
-                        fechar();
-                    })
-                    .fail(function(xhr) {
-                        var msg = xhr.responseJSON?.erro || 'Erro na requisição.';
-                        alert(msg);
-                    })
-                    .always(function() { $btnOk.prop('disabled', false); });
+                $.post(opts.url, { nome: nome, csrfmiddlewaretoken: CSRF_TOKEN }).done(function(res) {
+                    if (res.erro) { alert(res.erro); return; }
+                    var $opt = $select.find('option[value="' + res.id + '"]');
+                    if ($opt.length) {
+                        $select.val(res.id);
+                    } else {
+                        $select.append(new Option(res.nome, res.id, true, true));
+                    }
+                    // Notifica o Select2 da mudança
+                    $select.trigger('change');
+                    toast('Registro criado com sucesso!', 'success');
+                    if (!res.criado) {
+                        alert('"' + res.nome + '" já existe e foi selecionado.');
+                    }
+                    fechar();
+                }).fail(function(xhr) {
+                    var msg = xhr.responseJSON?.erro || 'Erro na requisição.';
+                    alert(msg);
+                }).always(function() { $btnOk.prop('disabled', false); });
             }
-
             $btnNovo.on('click', abrir);
             $btnCan.on('click', fechar);
             $btnOk.on('click', salvar);
@@ -10467,7 +11644,7 @@ $(document).ready(function() {
         let mes = (dataAtual.getMonth() + 1).toString().padStart(2, '0'); // Adiciona zero à esquerda, se necessário
         let dia = dataAtual.getDate().toString().padStart(2, '0'); // Adiciona zero à esquerda, se necessário
         return `${dia}/${mes}/${ano}`;}
-    const seletorAutoData = '[id^="dt_pag_cr-"], [id^="cel-dt-"], [id^="dt_pag_cp-"], #id_data_vencimento, .dt-fat-orcamento, .dt-fat-pedido, #id_dt_nascimento, #id_dt_fundacao, #id_dt_inicio, #id_dt_venc, #data, #id_dt_emi, #dt_efet_ent, #inpDtPriParc, #id_dt_prev_instalacao, #id_dt_ent, #id_data_aniversario, #id_data_emissao, #data_inicio1, #data_emi_ini1, #data_emi_fim1, #data_ent_ini1, #data_ent_fim1, #data_inst_ini1, #data_inst_fim1, #data_fim1, #data_inicio2, #data_fim2, #id_data_doc, #id_data_prop, #id_dt_visita, #dtVisita, #id_dt_criacao';
+    const seletorAutoData = '[id^="dt_pag_cr-"], [id^="cel-dt-"], [id^="dt_pag_cp-"], #id_data_vencimento, .dt-fat-orcamento, .dt-fat-pedido, #id_dt_nascimento, #id_dt_fundacao, #id_dt_inicio, #id_dt_venc, #data, #id_dt_emi, #dt_efet_ent, #inpDtPriParc, #id_dt_prev_instalacao, #id_dt_ent, #id_data_aniversario, #id_data_emissao, #data_inicio1, #data_emi_ini1, #data_emi_fim1, #data_ent_ini1, #data_ent_fim1, #data_inst_ini1, #data_inst_fim1, #data_fim1, #data_inicio2, .cmp-dt, #data_parados, #data_fim2, #id_data_doc, #id_data_prop, #id_dt_visita, #dtVisita, #id_dt_criacao';
     $(seletorAutoData).each(function () {if (!$(this).val()) {$(this).val(obterDataAtual2());}});
     if ($('#id_qtd, #id_quantidade').val() === '') {$('#id_qtd, #id_quantidade').val('1.00');}
     if ($('#id_rolo').val() === '') {$('#id_rolo').val('0.60');}
@@ -10495,7 +11672,7 @@ $(document).ready(function() {
         value = value.replace(/(\d{2})(\d)/, '$1/$2');
         return value.substring(0, 10);
     };
-    const seletorMascaraData = '[id^="dt_pag_cr-"], [id^="cel-dt-"], [id^="dt_pag_cp-"], #id_data_vencimento, #id_dt_nascimento, #id_dt_fundacao, #id_dt_inicio, #data, .dt-fat-orcamento, .dt-fat-pedido, #id_dt_emi, #dt_efet_ent, #inpDtPriParc, #id_dt_prev_instalacao, #id_dt_ent, #id_dt_venc, #id_data_aniversario, #id_data_prop, #id_data_certificado, #id_data_nascimento, #id_data_nascimento_administrador, #data_inicio1, #data_emi_ini1, #data_emi_fim1, #data_ent_ini1, #data_ent_fim1, #data_inst_ini1, #data_inst_fim1, #data_fim1, #data_inicio2, #data_fim2, #id_data_emissao, #id_data_entrega, #id_dt_criacao';
+    const seletorMascaraData = '[id^="dt_pag_cr-"], [id^="cel-dt-"], [id^="dt_pag_cp-"], #id_data_vencimento, #id_dt_nascimento, #id_dt_fundacao, #id_dt_inicio, #data, .dt-fat-orcamento, .dt-fat-pedido, #id_dt_emi, #dt_efet_ent, #inpDtPriParc, #id_dt_prev_instalacao, #id_dt_ent, #id_dt_venc, #id_data_aniversario, #id_data_prop, #id_data_certificado, #id_data_nascimento, #id_data_nascimento_administrador, #data_inicio1, #data_emi_ini1, #data_emi_fim1, #data_ent_ini1, #data_ent_fim1, #data_inst_ini1, #data_inst_fim1, #data_fim1, #data_inicio2, .cmp-dt, #data_parados, #data_fim2, #id_data_emissao, #id_data_entrega, #id_dt_criacao';
     $(document).on('input', seletorMascaraData, function (event) {dataFormatada(event);});
     const dataFormatada1 = (event) => {
         let input = event.target;

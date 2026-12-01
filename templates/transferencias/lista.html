@@ -1,0 +1,315 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Lista - Transferências{% endblock %}
+{% block content %}
+    <div class="container-fluid py-3 min-vh-100">
+        <nav class="mt-5" aria-label="breadcrumb">
+            <ol class="breadcrumb p-2 m-2">
+                <li class="breadcrumb-item">
+                    <a href="{% url 'inicio' %}" class="text-decoration-none text-secondary" id="item-naveg"><i class="fas fa-home me-1"></i> Principal</a>
+                </li>
+                <li class="breadcrumb-item active text-dark fw-semibold" aria-current="page">Listagem de Transferências</li>
+            </ol>
+        </nav>
+        {% if messages %}
+            <div id="django-messages" data-messages='[
+                {% for message in messages %}
+                    {"text": "{{ message|escapejs }}", "tag": "{{ message.tags }}"}
+                    {% if not forloop.last %},{% endif %}
+                {% endfor %}
+            ]'></div>
+        {% endif %}
+        {% if not perms.transferencias.add_transferenciaestoque and not perms.transferencias.change_transferenciaestoque and not perms.transferencias.delete_transferenciaestoque %}
+            <div class="alert alert-warning">Usuário não autorizado para realizar esta função.</div>
+        {% endif %}
+
+        <div class="card border-0 shadow-sm rounded-3 mb-2">
+            <div class="card-body p-0 mb-2">
+                <form method="GET" id="search-form">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-xl-1 col-md-4">
+                            <label for="tp" class="form-label small text-secondary fw-semibold">Filtro por</label>
+                            <select name="tp" id="tp" class="form-select">
+                                <option value="num" {% if request.GET.tp == 'num' %}selected{% endif %}>Número</option>
+                                <option value="obs" {% if request.GET.tp == 'obs' %}selected{% endif %}>Observação</option>
+                            </select>
+                        </div>
+                        <div class="col-xl-2 col-md-8">
+                            <label for="s" class="form-label small text-secondary fw-semibold">Termo de Busca</label>
+                            <input class="form-control" type="text" name="s" id="s" placeholder="Digite para buscar..." value="{{ request.GET.s }}">
+                        </div>
+                        <div class="col-xl-1 col-md-4">
+                            <label for="situacao" class="form-label small text-secondary fw-semibold">Situação</label>
+                            <select class="form-select" name="sit" id="situacao">
+                                <option value="">Todas</option>
+                                {% for val, nome in status_choices %}
+                                    <option value="{{ val }}" {% if request.GET.sit == val %}selected{% endif %}>{{ nome }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-xl-2 col-md-4">
+                            <label for="f_org" class="form-label small text-secondary fw-semibold">Filial Origem</label>
+                            <select class="form-select" name="f_org" id="f_org">
+                                <option value="">Todas</option>
+                                {% for f in filiais %}
+                                    <option value="{{ f.codigo }}" {% if request.GET.f_org == f.codigo|stringformat:"s" %}selected{% endif %}>{{ f.fantasia|upper }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-xl-2 col-md-4">
+                            <label for="f_dst" class="form-label small text-secondary fw-semibold">Filial Destino</label>
+                            <select class="form-select" name="f_dst" id="f_dst">
+                                <option value="">Todas</option>
+                                {% for f in filiais %}
+                                    <option value="{{ f.codigo }}" {% if request.GET.f_dst == f.codigo|stringformat:"s" %}selected{% endif %}>{{ f.fantasia|upper }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-xl-1 col-md-4">
+                            <label for="usar-data" class="form-label small text-secondary fw-semibold">Filtrar Data</label>
+                            <select class="form-select" id="usar-data" name="p_dt">
+                                <option value="Nao" {% if request.GET.p_dt == 'Nao' %}selected{% endif %}>Não</option>
+                                <option value="Sim" {% if request.GET.p_dt == 'Sim' %}selected{% endif %}>Sim</option>
+                            </select>
+                        </div>
+                        <div class="col-xl-3 col-md-8">
+                            <label class="form-label small text-secondary fw-semibold">Período</label>
+                            <div class="input-group">
+                                <input class="form-control" type="text" name="dt_ini" id="data_inicio1" placeholder="De" value="{{ request.GET.dt_ini }}">
+                                <span class="input-group-text bg-white text-secondary"><i class="fas fa-calendar-alt"></i></span>
+                                <input class="form-control" type="text" name="dt_fim" id="data_fim1" placeholder="Até" value="{{ request.GET.dt_fim }}">
+                            </div>
+                        </div>
+                        <div class="col-xl-1 col-md-4">
+                            <label class="form-label small text-secondary fw-semibold">Exibir</label>
+                            <select class="form-select" id="qtd_reg" name="reg">
+                                <option value="10" {% if request.GET.reg == '10' %}selected{% endif %}>10</option>
+                                <option value="20" {% if request.GET.reg == '20' %}selected{% endif %}>20</option>
+                                <option value="30" {% if request.GET.reg == '30' %}selected{% endif %}>30</option>
+                                <option value="40" {% if request.GET.reg == '40' %}selected{% endif %}>40</option>
+                                <option value="50" {% if request.GET.reg == '50' %}selected{% endif %}>50</option>
+                                <option value="todos" {% if request.GET.reg == 'todos' %}selected{% endif %}>Todos</option>
+                            </select>
+                        </div>
+                        <div class="col-xl-auto col-md-12 d-grid">
+                            <button class="btn btn-dark px-4" title="Consultar" type="submit" id="data-btn"><i class="fa-solid fa-magnifying-glass"></i> Filtrar</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-3 overflow-hidden mb-4">
+            <div class="list-group">
+                <!-- Cabeçalho -->
+                <div class="list-group-item bg-light fw-bold cabecalho-lista">
+                    <div class="row align-items-center">
+                        <div class="col-md-1 text-center border-end">Ações</div>
+                        <div class="col-md-1 text-center border-end">Código</div>
+                        <div class="col-md-1 text-center border-end">Situação</div>
+                        <div class="col-md-1 text-center border-end">Dt. Criação</div>
+                        <div class="col-md-2 border-end">Origem</div>
+                        <div class="col-md-2 border-end">Destino</div>
+                        <div class="col-md-1 border-end">Criado por</div>
+                        <div class="col-md-2">Observação</div>
+                    </div>
+                </div>
+                <!-- Registros -->
+                {% for t in transferencias %}
+                    <div class="list-group-item py-0 item-lista">
+                        <div class="row align-items-center linha-lista" style="font-size: 0.90rem;">
+                            <div class="col-md-1 text-center mb-1 mb-md-0 acoes-col">
+                                <div class="btn-group btn-group-sm">
+                                    {% if t.status == 'PENDENTE' %}
+                                        <button type="button" class="btn btn-light btn-sm border btn-permissao" title="Aprovar" data-bs-toggle="modal" data-bs-target="#modalAprovar-{{ t.codigo }}"
+                                                data-permissao="transferencias.aprovar_transferencia" data-msg-negado="Seu usuário não pode aprovar transferências!">
+                                            <i class="fas fa-check text-primary"></i>
+                                        </button>
+                                        <a href="{% url 'att_transferencia' t.codigo %}?next={{ request.get_full_path|urlencode }}" class="btn btn-light btn-sm border btn-permissao" title="Editar" 
+                                            data-permissao="transferencias.change_transferenciaestoque" data-msg-negado="Seu usuário não pode editar transferências!">
+                                            <i class="fas fa-edit text-success"></i>
+                                        </a>
+                                        <button class="btn btn-light btn-sm border btn-permissao" data-bs-toggle="modal" data-bs-target="#modal-{{ t.codigo }}" 
+                                            data-permissao="transferencias.delete_transferenciaestoque" data-msg-negado="Seu usuário não pode deletar transferências!">
+                                            <i class="fas fa-trash text-danger"></i>
+                                        </button>
+                                    {% elif t.status == 'CONCLUIDA' %}
+                                        <button type="button" class="btn btn-light btn-sm border btn-permissao" title="Cancelar" data-bs-toggle="modal" data-bs-target="#modalCancelar-{{ t.codigo }}"
+                                                data-permissao="transferencias.cancelar_transferencia" data-msg-negado="Seu usuário não pode cancelar transferências!">
+                                            <i class="fas fa-ban text-warning"></i>
+                                        </button>
+                                    {% endif %}
+                                    <button type="button" class="btn btn-light btn-sm border" title="Imprimir PDF" data-bs-toggle="modal" data-bs-target="#modalPdf"
+                                            data-url="{% url 'pdf-transferencia' t.codigo %}" data-numero="{{ t.codigo }}">
+                                        <i class="fas fa-file-pdf text-danger"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-md-1 fw-bold text-center text-secondary codigo-col" data-label="Código:">#{{ t.codigo }}</div>
+                            <div class="col-md-1 text-center codigo-col" data-label="Situação:">
+                                {% if t.status == 'CONCLUIDA' %}<span class="badge bg-success">{{ t.get_status_display }}</span>
+                                {% elif t.status == 'CANCELADA' %}<span class="badge bg-danger">{{ t.get_status_display }}</span>
+                                {% else %}<span class="badge bg-secondary">{{ t.get_status_display }}</span>{% endif %}
+                            </div>
+                            <div class="col-md-1 text-center codigo-col" data-label="Data:">{{ t.data_criacao|date:"d/m/Y" }}</div>
+                            <div class="col-md-2 fw-bold codigo-col" data-label="Origem:">
+                                {{ t.filial_origem.fantasia|upper }}<small class="text-muted d-block fw-normal">{{ t.estoque_origem }}</small>
+                            </div>
+                            <div class="col-md-2 fw-bold codigo-col" data-label="Destino:">
+                                {{ t.filial_destino.fantasia|upper }}<small class="text-muted d-block fw-normal">{{ t.estoque_destino }}</small>
+                            </div>
+                            <div class="col-md-1 codigo-col" data-label="Criado por:">{{ t.usuario_criacao.first_name|default_if_none:"-" }}</div>
+                            <div class="col-md-2 codigo-col" data-label="Observação:">{{ t.observacao|default_if_none:"" }}</div>
+                        </div>
+                    </div>
+                    <div class="modal fade" id="modal-{{ t.codigo }}" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="modalLabel-{{ t.codigo }}" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+                                <div class="modal-header titulo-modal">
+                                    <h5 class="modal-title" id="modalLabel-{{ t.codigo }}"><i class="fa-regular fa-circle-question"></i> Confirmação!</h5>
+                                </div>
+                                <div class="modal-body">
+                                    <p>Você confirma a EXCLUSÃO DA TRANSFERÊNCIA - <strong>{{ t.codigo }}</strong>?</p>
+                                </div>
+                                <div class="modal-footer">
+                                    <form method="post" action="{% url 'del_transferencia' t.codigo %}" class="form-excluir">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-primary btn-confirmar" id="confirmBtn" disabled>
+                                            <u>S</u>im <span class="contador">3</span>
+                                        </button>
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="btnRecusa">
+                                            <u>N</u>ão
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Modal de opções do PDF -->
+                    <div class="modal fade" id="modalPdf" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+                                <form method="get" action="" id="form-pdf" target="_blank">
+                                    <div class="modal-header titulo-modal">
+                                        <h5 class="modal-title"><i class="fa-solid fa-file-pdf"></i> PDF da transferência <span id="pdf-numero"></span></h5>
+                                    </div>
+                                    <div class="modal-body">
+                                        <div class="row g-2">
+                                            <div class="col-12">
+                                                <label class="form-label small fw-semibold" for="pdf-custo">Mostrar o custo dos produtos?</label>
+                                                <select name="custo" id="pdf-custo" class="form-select form-select-sm border-dark-subtle">
+                                                    <option value="0">Não</option>
+                                                    <option value="1">Sim</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label small fw-semibold" for="pdf-totais">Mostrar os totais no final (itens, quantidade e valor de custo)?</label>
+                                                <select name="totais" id="pdf-totais" class="form-select form-select-sm border-dark-subtle">
+                                                    <option value="1">Sim</option>
+                                                    <option value="0">Não</option>
+                                                </select>
+                                                <small class="text-muted">O valor total de custo só aparece se o custo dos produtos também estiver ativado.</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="submit" class="btn btn-primary"><i class="fas fa-print me-1"></i> Gerar PDF</button>
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal fade" id="modalAprovar-{{ t.codigo }}" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="modalAprovarLabel-{{ t.codigo }}" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+                                <div class="modal-header titulo-modal">
+                                    <h5 class="modal-title" id="modalAprovarLabel-{{ t.codigo }}"><i class="fa-regular fa-circle-question"></i> Confirmação!</h5>
+                                </div>
+                                <div class="modal-body">
+                                    <p>Você confirma a APROVAÇÃO DA TRANSFERÊNCIA - <strong>{{ t.codigo }}</strong>?</p>
+                                </div>
+                                <div class="modal-footer">
+                                    <form method="post" action="{% url 'aprovar_transferencia' t.codigo %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-primary btn-confirmar" id="confirmBtn" disabled>
+                                            <u>S</u>im <span class="contador">3</span>
+                                        </button>
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="btnRecusa">
+                                            <u>N</u>ão
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal fade" id="modalCancelar-{{ t.codigo }}" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="modalCancelarLabel-{{ t.codigo }}" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+                                <div class="modal-header titulo-modal">
+                                    <h5 class="modal-title" id="modalCancelarLabel-{{ t.codigo }}"><i class="fa-regular fa-circle-question"></i> Confirmação!</h5>
+                                </div>
+                                <div class="modal-body">
+                                    <p>Você confirma o CANCELAMENTO DA TRANSFERÊNCIA - <strong>{{ t.codigo }}</strong>?</p>
+                                </div>
+                                <div class="modal-footer">
+                                    <form method="post" action="{% url 'cancelar_transferencia' t.codigo %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-primary btn-confirmar" id="confirmBtn" disabled>
+                                            <u>S</u>im <span class="contador">3</span>
+                                        </button>
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="btnRecusa">
+                                            <u>N</u>ão
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% empty %}
+                    <div class="list-group-item text-center py-3 text-muted">
+                        <i class="fas fa-folder-open fs-2 d-block mb-3 opacity-50"></i> Nenhuma transferência encontrada.
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="card-footer bg-white border-top p-1">
+                <div class="row align-items-center">
+                    <div class="col-md-4 mt-1 text-center text-md-start">
+                        <ul class="list-group list-group-horizontal-sm">
+                            <li class="list-group-item">Total de Transferências: <span class="badge bg-secondary ms-1">{{ transferencias.paginator.count }}</span></li>
+                        </ul>
+                    </div>
+                    <div class="col-md-4 mt-1 d-flex justify-content-center">
+                        {# Paginação: copie o bloco <nav> da lista de clientes, trocando "clientes" por "transferencias" #}
+                    </div>
+                    <div class="col-md-4 mt-1 text-center text-md-end">
+                        <a id="add-link" href="{% url 'add_transferencia' %}" class="btn-permissao" data-permissao="transferencias.add_transferenciaestoque" data-msg-negado="Seu usuário não pode adicionar transferências!">
+                            <button type="button" class="btn btn-primary btn-sm px-3 shadow-sm fw-semibold" id="add-transferencia"><i class="fas fa-plus me-1"></i> Nova</button>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal único para aprovar / cancelar / excluir -->
+    <div class="modal fade" id="modalAcao" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header titulo-modal">
+                    <h5 class="modal-title"><i class="fa-regular fa-circle-question"></i> Confirmação!</h5>
+                </div>
+                <div class="modal-body"><p><span id="acao-texto"></span> <strong id="acao-numero"></strong>?</p></div>
+                <div class="modal-footer">
+                    <form method="post" action="" id="form-acao">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="btn btn-primary" id="btn-confirmar-acao" disabled><u>S</u>im <span id="acao-contador">3</span></button>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><u>N</u>ão</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

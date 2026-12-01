@@ -30,7 +30,7 @@ def lista_fornecedores(request):
     reg = request.GET.get('reg', '10')
     # Lista de fornecedores filtrados
     empresa = request.user.empresa
-    fornecedores = Fornecedor.objects.filter(vinc_emp=empresa)
+    fornecedores = Fornecedor.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         fornecedores = fornecedores.filter(fantasia__icontains=norm_s).order_by('fantasia')
@@ -61,7 +61,7 @@ def lista_fornecedores_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(fantasia__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(fantasia__icontains=termo_busca)
-        fornecedores = Fornecedor.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        fornecedores = Fornecedor.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{
             'id': fornecedor.codigo, 'text': f"{fornecedor.fantasia.upper()}", 'situacao': fornecedor.situacao, 'cpfCnpj': fornecedor.cpf_cnpj, 'email': fornecedor.email,
             'tel': fornecedor.tel, 'endereco': fornecedor.endereco, 'cep': fornecedor.cep, 'numero': fornecedor.numero, 'bairro': fornecedor.bairro.nome_bairro if fornecedor.bairro else '',
@@ -88,7 +88,7 @@ def add_fornecedor(request):
     try:
         with transaction.atomic():
             c = form.save(commit=False)
-            c.vinc_emp = empresa  # Busca a filial do usuário logado
+            c.empresa = empresa  # Busca a filial do usuário logado
             c.save()
             registrar_log(
                 request, "CRIAR", "Fornecedor", c.fantasia,
@@ -116,8 +116,8 @@ def add_fornecedor(request):
 def att_fornecedor(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    cli = get_object_or_404(Fornecedor, codigo=codigo, vinc_emp=request.user.empresa)
-    it_old = Fornecedor.objects.get(codigo=cli.codigo, vinc_emp=request.user.empresa)
+    cli = get_object_or_404(Fornecedor, codigo=codigo, empresa=request.user.empresa)
+    it_old = Fornecedor.objects.get(codigo=cli.codigo, empresa=request.user.empresa)
     if not request.user.has_perm('fornecedores.change_fornecedor'):
         messages.info(request, 'Você não tem permissão para editar fornecedores.')
         return redirect('/fornecedores/lista/')
@@ -159,7 +159,7 @@ def del_fornecedor(request, codigo):
         return redirect('/fornecedores/lista/')
     try:
         with transaction.atomic():
-            cli = get_object_or_404(Fornecedor, codigo=codigo, vinc_emp=request.user.empresa)
+            cli = get_object_or_404(Fornecedor, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Fornecedor", cli.fantasia, f"Excluiu o fornecedor: {cli.codigo} - {cli.fantasia}", cli.id, gerar_alteracoes(obj_antigo=cli))
             cli.delete()
             messages.success(request, 'Fornecedor deletado com sucesso!')

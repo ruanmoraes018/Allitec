@@ -10,13 +10,13 @@ class Banco(models.Model):
     codigo = models.PositiveIntegerField(blank=True, null=True)
     nome_banco = models.CharField(max_length=100, verbose_name="Nome")
     cod_banco = models.CharField(max_length=100, verbose_name="Código Banco")
-    vinc_emp = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
+    empresa = models.ForeignKey('empresas.Empresa', on_delete=models.CASCADE)
 
     def save(self, *args, **kwargs):
         self.nome_banco = self.nome_banco.strip().upper()
-        if self._state.adding and self.vinc_emp_id and not self.codigo:
+        if self._state.adding and self.empresa_id and not self.codigo:
             with transaction.atomic():
-                ult = (Banco.objects.select_for_update().filter(vinc_emp_id=self.vinc_emp_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
+                ult = (Banco.objects.select_for_update().filter(empresa_id=self.empresa_id).aggregate(max_codigo=models.Max('codigo'))['max_codigo'] or 0)
                 self.codigo = ult + 1
                 super().save(*args, **kwargs)
             return
@@ -27,6 +27,6 @@ class Banco(models.Model):
     class Meta:
         verbose_name_plural = "Bancos"
         constraints = [
-            models.UniqueConstraint(fields=['nome_banco', 'vinc_emp'], name='unique_banco_por_empresa'),
-            models.UniqueConstraint(fields=['codigo', 'vinc_emp'], name='unique_codigo_banco_empresa')
+            models.UniqueConstraint(fields=['nome_banco', 'empresa'], name='unique_banco_por_empresa'),
+            models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_banco_empresa')
         ]

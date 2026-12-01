@@ -34,8 +34,8 @@
                             <input class="form-control" type="text" name="s" id="s" placeholder="Digite para buscar..." value="{{ request.GET.s }}">
                         </div>
                         <div class="col-xl-1 col-md-2 flex-md-fill">
-                            <label for="vinc_emp" class="form-label small text-secondary fw-semibold">Filial</label>
-                            <select name="fil" id="vinc_emp" class="form-select form-select-sm">
+                            <label for="empresa" class="form-label small text-secondary fw-semibold">Filial</label>
+                            <select name="fil" id="empresa" class="form-select form-select-sm">
                                 <option value="">Escolha uma opção</option>
                                 {% for f in filiais %}
                                     <option value="{{ f.codigo }}" {% if request.GET.fil == f.codigo|stringformat:"s" %}selected{% endif %}>{{ f }}</option>

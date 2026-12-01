@@ -23,7 +23,7 @@ def lista_tp_cobrancas(request):
     tp = request.GET.get('tp')
     reg = request.GET.get('reg', '10')
     empresa = request.user.empresa
-    tp_cobrancas = TipoCobranca.objects.filter(vinc_emp=empresa)
+    tp_cobrancas = TipoCobranca.objects.filter(empresa=empresa)
     if tp == 'desc' and s:
         norm_s = remove_accents(s).lower()
         tp_cobrancas = tp_cobrancas.filter(descricao__icontains=norm_s).order_by('descricao')
@@ -46,7 +46,7 @@ def lista_tp_cobrancas_ajax(request):
     try:
         if termo_busca.isdigit(): condicao_busca = Q(descricao__icontains=termo_busca) | Q(codigo=termo_busca)
         else: condicao_busca = Q(descricao__icontains=termo_busca)
-        tp_cobrancas = TipoCobranca.objects.filter(condicao_busca & Q(vinc_emp=empresa))[:20]
+        tp_cobrancas = TipoCobranca.objects.filter(condicao_busca & Q(empresa=empresa))[:20]
         results = [{'id': tp_cobranca.codigo, 'text': f"{tp_cobranca.descricao.upper()}"} for tp_cobranca in tp_cobrancas]
         return JsonResponse({'results': results})
     except Exception as e: return JsonResponse({'results': [], 'error': str(e)})
@@ -70,7 +70,7 @@ def add_tp_cobranca(request):
     try:
         with transaction.atomic():
             c = form.save(commit=False)
-            c.vinc_emp = empresa
+            c.empresa = empresa
             c.save()
             registrar_log(request, "CRIAR", "Tipo de Cobrança", c.descricao,f"Adicionou o tipo de cobrança: {c.codigo} - {c.descricao}",c.id, gerar_alteracoes(obj_novo=c))
             messages.success(request, 'Tipo de Cobrança adicionado com sucesso!')
@@ -93,8 +93,8 @@ def add_tp_cobranca(request):
 def att_tp_cobranca(request, codigo):
     error_messages = []
     empresa = request.user.empresa
-    c = get_object_or_404(TipoCobranca, codigo=codigo, vinc_emp=empresa)
-    it_old = TipoCobranca.objects.get(codigo=c.codigo, vinc_emp=empresa)
+    c = get_object_or_404(TipoCobranca, codigo=codigo, empresa=empresa)
+    it_old = TipoCobranca.objects.get(codigo=c.codigo, empresa=empresa)
     if not request.user.has_perm('tipo_cobranca.change_tipocobranca'):
         messages.info(request, 'Você não tem permissão para editar tipos de cobrança.')
         return redirect('/tp_cobrancas/lista/')
@@ -136,7 +136,7 @@ def del_tp_cobranca(request, codigo):
         return redirect('/tp_cobrancas/lista/')
     try:
         with transaction.atomic():
-            c = get_object_or_404(TipoCobranca, codigo=codigo, vinc_emp=request.user.empresa)
+            c = get_object_or_404(TipoCobranca, codigo=codigo, empresa=request.user.empresa)
             registrar_log(request, "EXCLUIR", "Tipo de Cobrança", c.descricao,f"Excluiu o tipo de cobrança: {c.codigo} - {c.descricao}",c.id, gerar_alteracoes(obj_antigo=c))
             c.delete()
             messages.success(request, 'Tipo de Cobrança deletado com sucesso!')
