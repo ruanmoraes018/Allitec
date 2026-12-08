@@ -18,6 +18,7 @@ from django.utils.text import slugify
 from util.logs import gerar_alteracoes, registrar_log
 from django.db import DatabaseError, IntegrityError, transaction
 from django.core.exceptions import ObjectDoesNotExist
+from django.contrib.auth import update_session_auth_hash
 
 @login_required
 def checar_permissao(request):
@@ -209,11 +210,15 @@ def att_usuario(request, codigo_local):
         with transaction.atomic():
             user = form.save()
             form.save_m2m()
-            registrar_log(request, "ALTERAR", "Usuário", user.first_name, f"Alterou o usuário: {user.codigo_local} - {user.first_name}",user.id, gerar_alteracoes(it_old, user))
+            # Mantém a sessão ativa caso o próprio usuário tenha alterado a senha
+            if user.pk == request.user.pk:
+                update_session_auth_hash(request, user)
+            registrar_log(request,"ALTERAR","Usuário",user.first_name,f"Alterou o usuário: {user.codigo_local} - {user.first_name}",user.id,gerar_alteracoes(it_old, user))
             next_url = request.POST.get('next') or request.GET.get('next')
             messages.success(request, 'Usuário atualizado com sucesso.')
-            if next_url: return redirect(next_url)
-            else: return redirect(f'/usuarios/lista/?tp=cod&s={usuario.codigo_local}')
+            if next_url:
+                return redirect(next_url)
+            return redirect(f'/usuarios/lista/?tp=cod&s={usuario.codigo_local}')
     except ObjectDoesNotExist:
         error_messages.append("<i class='fa-solid fa-xmark'></i> Objeto não encontrado!")
     except IntegrityError as e:

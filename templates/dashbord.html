@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 {% load custom_filters %}
-{% block title %}Allitec - Dashboard{% endblock %}
+{% block title %}{{ filial_fantasia }} - Dashboard{% endblock %}
 {% block content %}
     {% block nav %}
         {% if messages %}
@@ -171,7 +171,7 @@
                         </div>
                     </div>
                 {% endif %}
-                
+
                 <!-- KPI -->
                 {% if request.user.ver_conv_orc %}
                     <div class="col-md-3 mb-1">
@@ -436,7 +436,7 @@
                         </div>
                     </div>
                 {% endif %}
-                {% if request.user.ver_top_10_produtos_qtde %}    
+                {% if request.user.ver_top_10_produtos_qtde %}
                     <!-- Produtos -->
                     <div class="col-lg-6 mb-1">
                         <div class="card h-100">
@@ -609,15 +609,15 @@
                     series:[{name:'Valor', data: {{ tecnicos_valores|safe }}}],
                     xaxis:{categories: {{ tecnicos_labels|safe }}, labels: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}},
                     dataLabels: {enabled: true, formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}},
-                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}}      
+                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}}
                 }).render();
                 new ApexCharts(document.querySelector("#graficoClientes"),{
                     chart:{type:'bar',height:350},
                     plotOptions:{bar:{horizontal:true}},
-                    series:[{name:'Valor', data: {{ clientes_valores|safe }}}],   
+                    series:[{name:'Valor', data: {{ clientes_valores|safe }}}],
                     xaxis:{categories: {{ clientes_labels|safe }}, labels: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}},
-                    dataLabels: {enabled: true, formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}, 
-                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}}    
+                    dataLabels: {enabled: true, formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}},
+                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}}
                 }).render();
                 // VALOR POR SITUAÇÃO
                 new ApexCharts(document.querySelector("#graficoValorSituacao"),{
@@ -633,7 +633,7 @@
                     labels: {{ formas_labels|safe }},
                     series: {{ formas_valores|safe }},
                     dataLabels:{formatter:function(value){return value.toFixed(2)+'%';}},
-                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}} 
+                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}}
                 }).render();
                 // PRODUTOS MAIS VENDIDOS
                 const produtosUnidades = {{ produtos_unidades|safe }};
@@ -673,7 +673,7 @@
                     dataLabels:{enabled:false},
                     stroke:{curve:'smooth'},
                     dataLabels: { enabled: true, formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}},
-                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}} 
+                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}}
                 }).render();
                 new ApexCharts(document.querySelector("#graficoProdutosValor"),{
                     chart:{type:'bar', height:350},
@@ -682,7 +682,7 @@
                     xaxis:{categories: {{ produtos_vl_labels|safe }},
                     labels:{formatter: function(v){return v.toLocaleString('pt-BR',{style:'currency', currency:'BRL'});}}},
                     dataLabels:{formatter: function(v){return v.toLocaleString('pt-BR',{style:'currency', currency:'BRL'});}},
-                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}} 
+                    tooltip: {y: {formatter: function(value) {return value.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});}}}
                 }).render();
             </script>
         </div>

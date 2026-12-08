@@ -1,6 +1,6 @@
 RELATORIOS = [
     {
-        'perm': 'pedidos.relatorio_pedidos', 'titulo': 'Relatório de Pedidos', 'descricao': 'Relatório geral de pedidos faturados por período.', 
+        'perm': 'pedidos.relatorio_pedidos', 'titulo': 'Relatório de Pedidos', 'descricao': 'Relatório geral de pedidos faturados por período.',
         'icone': 'fa-solid fa-file-invoice', 'view_name': 'relatorio_pedidos',
         'filtros': [
             {'tipo': 'date', 'name': 'dt_ini', 'id': 'data_inicio1', 'label': 'Dt. Início', 'col': '2'},
@@ -54,66 +54,27 @@ RELATORIOS = [
         ]
     },
     {
-        'perm': 'produtos.relatorio_movimentacoes_estoque',
-        'titulo': 'Movimentações de Estoque',
-        'descricao': 'Histórico detalhado de entradas, saídas, ajustes e transferências de estoque.',
-        'icone': 'fa-solid fa-arrows-rotate',
-        'view_name': 'relatorio-movimentacoes-estoque',
+        'perm': 'produtos.relatorio_movimentacoes_estoque','titulo': 'Movimentações de Estoque','descricao': 'Histórico detalhado de entradas, saídas, ajustes e transferências de estoque.',
+        'icone': 'fa-solid fa-arrows-rotate','view_name': 'relatorio-movimentacoes-estoque',
         'filtros': [
-            {
-                'tipo': 'date',
-                'name': 'dt_ini',
-                'id': 'dt_mov_ini',
-                'label': 'Data inicial',
-                'col': '3'
+            {'tipo': 'date','name': 'dt_ini','id': 'dt_mov_ini','label': 'Data inicial','col': '3'},
+            {'tipo': 'date','name': 'dt_fim','id': 'dt_mov_fim','label': 'Data final','col': '3'},
+            {'tipo': 'filial','name': 'fil','id': 'fil_mov','label': 'Filial','col': '3'},
+            {'tipo': 'estoque','name': 'estoque','id': 'estoque_mov','label': 'Estoque','col': '3'},
+            {'tipo': 'select2-multiple','name': 'tipo','id': 'tipo_mov','label': 'Tipos de movimentação','col': '5',
+                'options': [('ENTRADA', 'Entrada'),('SAIDA', 'Saída'),('AJUSTE', 'Ajuste'),('TRANSFERENCIA', 'Transferência'),],
+                'default': ['ENTRADA','SAIDA','AJUSTE','TRANSFERENCIA',]
             },
-            {
-                'tipo': 'date',
-                'name': 'dt_fim',
-                'id': 'dt_mov_fim',
-                'label': 'Data final',
-                'col': '3'
-            },
-            {
-                'tipo': 'filial',
-                'name': 'fil',
-                'id': 'fil_mov',
-                'label': 'Filial',
-                'col': '3'
-            },
-            {
-                'tipo': 'estoque',
-                'name': 'estoque',
-                'id': 'estoque_mov',
-                'label': 'Estoque',
-                'col': '3'
-            },
-            {
-                'tipo': 'select2-multiple',
-                'name': 'tipo',
-                'id': 'tipo_mov',
-                'label': 'Tipos de movimentação',
-                'col': '5',
-                'options': [
-                    ('ENTRADA', 'Entrada'),
-                    ('SAIDA', 'Saída'),
-                    ('AJUSTE', 'Ajuste'),
-                    ('TRANSFERENCIA', 'Transferência'),
-                ],
-                'default': [
-                    'ENTRADA',
-                    'SAIDA',
-                    'AJUSTE',
-                    'TRANSFERENCIA',
-                ]
-            },
-            {
-                'tipo': 'text',
-                'name': 'produto',
-                'id': 'produto_mov',
-                'label': 'Produto (código ou descrição)',
-                'col': '5'
-            },
+            {'tipo': 'text','name': 'produto','id': 'produto_mov','label': 'Produto (código ou descrição)','col': '5'},
+        ]
+    },
+    {
+        'perm': 'produtos.relatorio_sugestao_compras','titulo': 'Sugestão de Compras','descricao': 'Sugere quantidades de reposição com base no histórico de vendas e no saldo atual do estoque.',
+        'icone': 'fa-solid fa-cart-flatbed','view_name': 'relatorio_sugestao_compras',
+        'filtros': [
+            {'tipo': 'filial','name': 'fil','id': 'fil_sugestao','label': 'Filial','col': '4'},
+            {'tipo': 'estoque','name': 'est','id': 'est_sugestao','label': 'Estoque','col': '4'},
+            {'tipo': 'grupo','name': 'grupo','id': 'grupo_sugestao','label': 'Grupo','col': '4'},
         ]
     },
     # {

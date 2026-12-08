@@ -1,0 +1,747 @@
+
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+
+    <title>Relatório de Sugestão de Compras</title>
+
+    <style>
+        @page {
+            size: A4 landscape;
+            margin: 12mm 11mm 16mm 11mm;
+
+            @bottom-left {
+                content: "Allitec Sistemas | Gestão inteligente de estoque";
+                font-family: Arial, sans-serif;
+                font-size: 7px;
+                color: #64748b;
+            }
+
+            @bottom-right {
+                content: "Página " counter(page) " de " counter(pages);
+                font-family: Arial, sans-serif;
+                font-size: 7px;
+                color: #64748b;
+            }
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 9px;
+            color: #263445;
+            margin: 0;
+            padding: 0;
+            background: #fff;
+        }
+
+        .header {
+            width: 100%;
+            border-bottom: 2px solid #243b53;
+            padding-bottom: 12px;
+            margin-bottom: 15px;
+        }
+
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .header-table td {
+            vertical-align: middle;
+            padding: 0;
+        }
+
+        .brand {
+            font-size: 21px;
+            font-weight: bold;
+            color: #243b53;
+            letter-spacing: -0.5px;
+        }
+
+        .brand-subtitle {
+            font-size: 8px;
+            color: #64748b;
+            margin-top: 3px;
+        }
+
+        .report-label {
+            text-align: right;
+        }
+
+        .report-label h1 {
+            font-size: 17px;
+            color: #172b4d;
+            margin: 0 0 4px 0;
+            font-weight: bold;
+        }
+
+        .report-label p {
+            font-size: 8px;
+            color: #64748b;
+            margin: 0;
+        }
+
+        .section-title {
+            font-size: 10px;
+            font-weight: bold;
+            color: #243b53;
+            text-transform: uppercase;
+            letter-spacing: .5px;
+            margin: 15px 0 8px;
+        }
+
+        .filters {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+        }
+
+        .filters td {
+            border: 1px solid #dce3eb;
+            background: #f8fafc;
+            padding: 7px 9px;
+            vertical-align: top;
+        }
+
+        .filter-label {
+            display: block;
+            font-size: 7px;
+            color: #64748b;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+            font-weight: bold;
+        }
+
+        .filter-value {
+            font-size: 9px;
+            color: #243b53;
+            font-weight: bold;
+        }
+
+        .metrics {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 6px 0;
+            margin: 0 -6px 14px;
+        }
+
+        .metrics td {
+            width: 16.66%;
+            padding: 10px 11px;
+            border: 1px solid #e2e8f0;
+            border-top: 3px solid #486581;
+            background: #f8fafc;
+            vertical-align: middle;
+        }
+
+        .metric-label {
+            font-size: 7px;
+            color: #64748b;
+            text-transform: uppercase;
+            font-weight: bold;
+            margin-bottom: 6px;
+        }
+
+        .metric-value {
+            font-size: 17px;
+            color: #172b4d;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .metric-description {
+            font-size: 7px;
+            color: #64748b;
+            margin-top: 4px;
+        }
+
+        .metric-urgent {
+            border-top-color: #dc2626 !important;
+        }
+
+        .metric-buy {
+            border-top-color: #d97706 !important;
+        }
+
+        .metric-money {
+            border-top-color: #0f766e !important;
+        }
+
+        .table-heading {
+            margin: 16px 0 7px;
+        }
+
+        .table-heading h2 {
+            margin: 0;
+            font-size: 11px;
+            color: #243b53;
+            text-transform: uppercase;
+            letter-spacing: .4px;
+        }
+
+        .table-heading p {
+            margin: 4px 0 0;
+            color: #64748b;
+            font-size: 8px;
+        }
+
+        table.products {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            font-size: 7.5px;
+        }
+
+        .products thead {
+            display: table-header-group;
+        }
+
+        .products th {
+            background: #243b53;
+            color: #fff;
+            padding: 8px 5px;
+            text-align: left;
+            font-size: 7px;
+            text-transform: uppercase;
+            font-weight: bold;
+            border: 1px solid #243b53;
+        }
+
+        .products td {
+            padding: 7px 5px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: middle;
+            line-height: 1.3;
+            overflow-wrap: break-word;
+        }
+
+        .products tbody tr:nth-child(even) {
+            background: #f8fafc;
+        }
+
+        .products tbody tr {
+            page-break-inside: avoid;
+        }
+
+        .text-center {
+            text-align: center !important;
+        }
+
+        .text-right {
+            text-align: right !important;
+        }
+
+        .product-code {
+            color: #64748b;
+            font-size: 7px;
+            white-space: nowrap;
+        }
+
+        .product-name {
+            font-weight: bold;
+            color: #243b53;
+            font-size: 8px;
+        }
+
+        .product-detail {
+            color: #64748b;
+            font-size: 7px;
+            margin-top: 2px;
+        }
+
+        .number {
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .suggested {
+            color: #0f766e;
+            font-weight: bold;
+            font-size: 9px;
+        }
+
+        .negative {
+            color: #b91c1c;
+            font-weight: bold;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 4px 5px;
+            border-radius: 3px;
+            font-size: 6.5px;
+            font-weight: bold;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .status-urgent {
+            color: #991b1b;
+            background: #fee2e2;
+            border: 1px solid #fecaca;
+        }
+
+        .status-buy {
+            color: #92400e;
+            background: #fef3c7;
+            border: 1px solid #fde68a;
+        }
+
+        .status-ok {
+            color: #166534;
+            background: #dcfce7;
+            border: 1px solid #bbf7d0;
+        }
+
+        .status-no-history {
+            color: #475569;
+            background: #e2e8f0;
+            border: 1px solid #cbd5e1;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 25px 10px !important;
+            color: #64748b;
+            font-size: 9px;
+        }
+
+        .totals {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        .totals td {
+            padding: 8px 10px;
+            border: 1px solid #dce3eb;
+            background: #f8fafc;
+        }
+
+        .totals-label {
+            font-size: 8px;
+            color: #64748b;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
+
+        .totals-value {
+            text-align: right;
+            font-size: 11px;
+            color: #0f766e;
+            font-weight: bold;
+        }
+
+        .methodology {
+            margin-top: 16px;
+            padding: 10px 12px;
+            background: #f8fafc;
+            border-left: 3px solid #486581;
+            page-break-inside: avoid;
+        }
+
+        .methodology h3 {
+            font-size: 8px;
+            color: #243b53;
+            margin: 0 0 5px;
+            text-transform: uppercase;
+        }
+
+        .methodology p {
+            font-size: 7.5px;
+            color: #64748b;
+            line-height: 1.5;
+            margin: 0;
+        }
+
+        .footer-info {
+            margin-top: 12px;
+            padding-top: 7px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 7px;
+            color: #64748b;
+        }
+
+        .footer-info table {
+            width: 100%;
+        }
+
+        .footer-info td {
+            padding: 2px 0;
+        }
+
+        .footer-info .right {
+            text-align: right;
+        }
+
+        .muted {
+            color: #64748b;
+        }
+
+        .nowrap {
+            white-space: nowrap;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- CABEÇALHO -->
+    <div class="header">
+        <table class="header-table">
+            <tr>
+                <td width="50%">
+                    <div class="brand">ALLITEC</div>
+                    <div class="brand-subtitle">
+                        SISTEMAS DE GESTÃO EMPRESARIAL
+                    </div>
+                </td>
+
+                <td width="50%" class="report-label">
+                    <h1>Sugestão de Compras</h1>
+                    <p>
+                        Planejamento de reposição baseado no histórico de vendas
+                    </p>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- FILTROS E PERÍODO -->
+    <div class="section-title">Parâmetros da análise</div>
+
+    <table class="filters">
+        <tr>
+            <td width="25%">
+                <span class="filter-label">Período de vendas</span>
+                <span class="filter-value">
+                    {{ data_inicio|date:"d/m/Y" }} até {{ data_fim|date:"d/m/Y" }}
+                </span>
+            </td>
+
+            <td width="25%">
+                <span class="filter-label">Filial</span>
+                <span class="filter-value">
+                    {% if filial_selecionada %}
+                        {{ filial_selecionada }}
+                    {% else %}
+                        Todas as filiais
+                    {% endif %}
+                </span>
+            </td>
+
+            <td width="25%">
+                <span class="filter-label">Estoque</span>
+                <span class="filter-value">
+                    {% if estoque_selecionado %}
+                        {{ estoque_selecionado }}
+                    {% else %}
+                        Todos os estoques
+                    {% endif %}
+                </span>
+            </td>
+
+            <td width="25%">
+                <span class="filter-label">Grupo de produtos</span>
+                <span class="filter-value">
+                    {% if grupo_selecionado %}
+                        {{ grupo_selecionado }}
+                    {% else %}
+                        Todos os grupos
+                    {% endif %}
+                </span>
+            </td>
+        </tr>
+    </table>
+
+    <table class="filters">
+        <tr>
+            <td width="25%">
+                <span class="filter-label">Histórico considerado</span>
+                <span class="filter-value">{{ dias_historico }} dias</span>
+            </td>
+
+            <td width="25%">
+                <span class="filter-label">Cobertura desejada</span>
+                <span class="filter-value">{{ dias_cobertura }} dias</span>
+            </td>
+
+            <td width="25%">
+                <span class="filter-label">Estoque de segurança</span>
+                <span class="filter-value">{{ dias_seguranca }} dias</span>
+            </td>
+
+            <td width="25%">
+                <span class="filter-label">Projeção total</span>
+                <span class="filter-value">{{ dias_projecao }} dias</span>
+            </td>
+        </tr>
+    </table>
+
+    <!-- INDICADORES -->
+    <div class="section-title">Resumo gerencial</div>
+
+    <table class="metrics">
+        <tr>
+            <td>
+                <div class="metric-label">Produtos analisados</div>
+                <div class="metric-value">
+                    {{ total_produtos|intcomma }}
+                </div>
+                <div class="metric-description">
+                    Produtos identificados no estoque ou nas vendas
+                </div>
+            </td>
+
+            <td class="metric-urgent">
+                <div class="metric-label">Reposição urgente</div>
+                <div class="metric-value">
+                    {{ produtos_urgentes|intcomma }}
+                </div>
+                <div class="metric-description">
+                    Cobertura de até {{ dias_seguranca }} dias
+                </div>
+            </td>
+
+            <td class="metric-buy">
+                <div class="metric-label">Produtos para comprar</div>
+                <div class="metric-value">
+                    {{ produtos_comprar|intcomma }}
+                </div>
+                <div class="metric-description">
+                    Abaixo do estoque projetado
+                </div>
+            </td>
+
+            <td>
+                <div class="metric-label">Sem histórico de vendas</div>
+                <div class="metric-value">
+                    {{ produtos_sem_historico|intcomma }}
+                </div>
+                <div class="metric-description">
+                    Sem demanda identificada no período
+                </div>
+            </td>
+
+            <td>
+                <div class="metric-label">Quantidade sugerida</div>
+                <div class="metric-value">
+                    {{ total_sugerido|floatformat:3|intcomma }}
+                </div>
+                <div class="metric-description">
+                    Soma das quantidades para reposição
+                </div>
+            </td>
+
+            <td class="metric-money">
+                <div class="metric-label">Investimento estimado</div>
+                <div class="metric-value">
+                    R$ {{ total_investimento|floatformat:2|intcomma }}
+                </div>
+                <div class="metric-description">
+                    Custo estimado das compras sugeridas
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <!-- DETALHAMENTO -->
+    <div class="table-heading">
+        <h2>Detalhamento dos produtos</h2>
+        <p>
+            Produtos ordenados conforme a prioridade de reposição.
+            Quantidades calculadas com base na demanda média diária.
+        </p>
+    </div>
+
+    <table class="products">
+        <thead>
+            <tr>
+                <th width="5%">Código</th>
+                <th width="16%">Produto</th>
+                <th width="8%">Grupo</th>
+                <th width="8%">Filial</th>
+                <th width="7%" class="text-right">Estoque atual</th>
+                <th width="7%" class="text-right">Vendido</th>
+                <th width="7%" class="text-right">Média/dia</th>
+                <th width="7%" class="text-right">Cobertura</th>
+                <th width="7%" class="text-right">Estoque ideal</th>
+                <th width="7%" class="text-right">Comprar</th>
+                <th width="7%" class="text-right">Custo unit.</th>
+                <th width="8%" class="text-right">Investimento</th>
+                <th width="8%" class="text-center">Situação</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for item in itens %}
+                <tr>
+                    <td>
+                        <span class="product-code">
+                            {{ item.codigo }}
+                        </span>
+                    </td>
+
+                    <td>
+                        <div class="product-name">
+                            {{ item.descricao }}
+                        </div>
+                        <div class="product-detail">
+                            {{ item.unidade }}
+                            {% if item.estoques %}
+                                | {{ item.estoques }}
+                            {% endif %}
+                        </div>
+                    </td>
+
+                    <td>{{ item.grupo|default:"-" }}</td>
+
+                    <td>{{ item.filial|default:"-" }}</td>
+
+                    <td class="text-right number">
+                        {{ item.estoque_atual|floatformat:3|intcomma }}
+                    </td>
+
+                    <td class="text-right number">
+                        {{ item.quantidade_vendida|floatformat:3|intcomma }}
+                    </td>
+
+                    <td class="text-right number">
+                        {{ item.media_diaria|floatformat:3|intcomma }}
+                    </td>
+
+                    <td class="text-right number">
+                        {% if item.dias_cobertura != None %}
+                            {{ item.dias_cobertura|floatformat:1|intcomma }} dias
+                        {% else %}
+                            <span class="muted">Indefinida</span>
+                        {% endif %}
+                    </td>
+
+                    <td class="text-right number">
+                        {{ item.estoque_ideal|floatformat:3|intcomma }}
+                    </td>
+
+                    <td class="text-right number">
+                        {% if item.quantidade_sugerida > 0 %}
+                            <span class="suggested">
+                                {{ item.quantidade_sugerida|floatformat:3|intcomma }}
+                            </span>
+                        {% else %}
+                            <span class="muted">0,000</span>
+                        {% endif %}
+                    </td>
+
+                    <td class="text-right number nowrap">
+                        R$ {{ item.custo|floatformat:2|intcomma }}
+                    </td>
+
+                    <td class="text-right number nowrap">
+                        {% if item.valor_sugerido > 0 %}
+                            <strong>
+                                R$ {{ item.valor_sugerido|floatformat:2|intcomma }}
+                            </strong>
+                        {% else %}
+                            <span class="muted">R$ 0,00</span>
+                        {% endif %}
+                    </td>
+
+                    <td class="text-center">
+                        {% if item.situacao == 'URGENTE' %}
+                            <span class="status status-urgent">
+                                URGENTE
+                            </span>
+                        {% elif item.situacao == 'COMPRAR' %}
+                            <span class="status status-buy">
+                                COMPRAR
+                            </span>
+                        {% elif item.situacao == 'SEM_HISTORICO' %}
+                            <span class="status status-no-history">
+                                SEM HISTÓRICO
+                            </span>
+                        {% else %}
+                            <span class="status status-ok">
+                                SUFICIENTE
+                            </span>
+                        {% endif %}
+                    </td>
+                </tr>
+
+            {% empty %}
+                <tr>
+                    <td colspan="13" class="empty">
+                        Nenhum produto encontrado para os filtros selecionados.
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- TOTAIS -->
+    <table class="totals">
+        <tr>
+            <td width="50%">
+                <div class="totals-label">
+                    Quantidade total sugerida para compra
+                </div>
+                <div class="totals-value">
+                    {{ total_sugerido|floatformat:3|intcomma }}
+                </div>
+            </td>
+
+            <td width="50%">
+                <div class="totals-label">
+                    Investimento total estimado
+                </div>
+                <div class="totals-value">
+                    R$ {{ total_investimento|floatformat:2|intcomma }}
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <!-- METODOLOGIA -->
+    <div class="methodology">
+        <h3>Como interpretar este relatório</h3>
+
+        <p>
+            A sugestão de compra considera a quantidade vendida no período
+            analisado e o saldo atual disponível. A média diária é obtida
+            dividindo as vendas pelo número de dias do histórico.
+            O estoque ideal corresponde à média diária multiplicada pelo
+            período de projeção de {{ dias_projecao }} dias
+            ({{ dias_cobertura }} dias de cobertura e
+            {{ dias_seguranca }} dias de segurança).
+            A quantidade sugerida corresponde à diferença positiva entre
+            o estoque ideal e o saldo atual. O investimento estimado utiliza
+            o custo de compra cadastrado para cada produto.
+            Produtos sem histórico de vendas são identificados separadamente
+            e não recebem sugestão automática de compra.
+        </p>
+    </div>
+
+    <!-- RODAPÉ -->
+    <div class="footer-info">
+        <table>
+            <tr>
+                <td>
+                    <strong>Emitido por:</strong>
+                    {{ emitido_por.first_name }}
+                </td>
+
+                <td class="right">
+                    <strong>Data de emissão:</strong>
+                    {{ emitido_em|date:"d/m/Y H:i" }}
+                </td>
+            </tr>
+        </table>
+    </div>
+
+</body>
+</html>

@@ -40,6 +40,7 @@ def lista_estoques(request):
     estoques = paginator.get_page(page)
     return render(request, 'estoques/lista.html', {'estoques': estoques, 's': s, 'tp': tp, 'reg': reg,})
 
+
 @login_required
 def lista_estoques_ajax(request):
     termo_busca = request.GET.get('term') or request.GET.get('q') or ''
@@ -47,21 +48,44 @@ def lista_estoques_ajax(request):
     empresa = request.user.empresa
 
     try:
-        if termo_busca.isdigit():
-            condicao_busca = Q(descricao__icontains=termo_busca) | Q(codigo=termo_busca)
-        else:
-            condicao_busca = Q(descricao__icontains=termo_busca)
-
-        qs = Estoque.objects.filter(condicao_busca, empresa=empresa)
+        qs = Estoque.objects.filter(
+            empresa=empresa
+        ).select_related('filial')
 
         if filial_codigo:
-            qs = qs.filter(filial__codigo=filial_codigo, filial__empresa=empresa)
+            qs = qs.filter(
+                filial__codigo=filial_codigo,
+                filial__empresa=empresa
+            )
+
+        if termo_busca:
+            if termo_busca.isdigit():
+                condicao_busca = (
+                    Q(descricao__icontains=termo_busca) |
+                    Q(codigo=int(termo_busca))
+                )
+            else:
+                condicao_busca = Q(
+                    descricao__icontains=termo_busca
+                )
+
+            qs = qs.filter(condicao_busca)
 
         estoques = qs.order_by('descricao')[:20]
-        results = [{'id': e.codigo, 'text': e.descricao.upper()} for e in estoques]
+
+        results = [
+            {
+                'id': e.pk,
+                'text': e.descricao.upper()
+            }
+            for e in estoques
+        ]
+
         return JsonResponse({'results': results})
-    except Exception as e:
-        return JsonResponse({'results': [], 'error': str(e)})
+
+    except Exception:
+        return JsonResponse({'results': []}, status=500)
+
 
 @login_required
 def add_estoque(request):

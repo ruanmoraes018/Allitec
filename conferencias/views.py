@@ -1,6 +1,7 @@
 from django.contrib.auth.decorators import login_required, permission_required
 from django.db import transaction
-from django.db.models import Q, Count
+from django.db.models import Count
+from collections import defaultdict
 from django.http import JsonResponse, HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -14,11 +15,13 @@ from .forms import AberturaConferenciaForm
 from django.views.decorators.http import require_POST, require_GET
 from decimal import Decimal, InvalidOperation
 from django.utils.timezone import localtime, now
-from weasyprint import HTML, CSS
+from weasyprint import HTML
 import logging
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 import io
+from openpyxl import load_workbook
+import xlrd
 logger = logging.getLogger(__name__)
 
 @login_required
@@ -67,16 +70,23 @@ def importar_matriz_conferencia(request, codigo):
     if not arquivo:
         messages.error(request, 'Selecione uma planilha XLSX.')
         return redirect('att-conferencia', codigo=codigo)
-    if not arquivo.name.lower().endswith('.xlsx'):
-        messages.error(request, 'O arquivo precisa estar no formato XLSX.')
+    extensao = arquivo.name.lower().rsplit('.', 1)[-1]
+    if extensao not in ('xlsx', 'xls'):
+        messages.error(request,'O arquivo precisa estar no formato XLS ou XLSX.')
         return redirect('att-conferencia', codigo=codigo)
     try:
-        wb = load_workbook(arquivo,read_only=True,data_only=True)
-        ws = wb.active
+        if extensao == 'xlsx':
+            wb = load_workbook(arquivo,read_only=True,data_only=True)
+            ws = wb.active
+            linhas = list(ws.iter_rows(values_only=True))
+            wb.close()
+        else:
+            wb = xlrd.open_workbook(file_contents=arquivo.read())
+            ws = wb.sheet_by_index(0)
+            linhas = [ws.row_values(i) for i in range(ws.nrows)]
     except Exception:
-        messages.error(request, 'Não foi possível ler a planilha XLSX.')
+        messages.error(request,'Não foi possível ler a planilha. Verifique se o arquivo não está corrompido.')
         return redirect('att-conferencia', codigo=codigo)
-    linhas = list(ws.iter_rows(values_only=True))
     if not linhas or len(linhas) < 2:
         messages.error(request, 'A planilha não possui dados para importar.')
         return redirect('att-conferencia', codigo=codigo)
@@ -112,6 +122,12 @@ def importar_matriz_conferencia(request, codigo):
     erros = []
     atualizacoes = []
     ajustes = []
+
+    # Códigos não identificados
+    codigos_nao_identificados = defaultdict(lambda: {
+        'quantidade': Decimal('0'),
+        'linhas': []
+    })
     # Processa planilha
     for numero_linha, linha in enumerate(linhas[1:], start=2):
         if len(linha) <= max(indice_codigo, indice_quantidade):
@@ -131,7 +147,14 @@ def importar_matriz_conferencia(request, codigo):
             codigo_lido = str(int(valor_codigo))
         produto_id = mapa_codigo.get(codigo_lido)
         if not produto_id:
-            erros.append(f'Linha {numero_linha}: código {codigo_lido} não encontrado.')
+            try:
+                quantidade_nao_identificada = Decimal(str(valor_quantidade).strip().replace(',', '.'))
+                if quantidade_nao_identificada.is_finite():
+                    codigos_nao_identificados[codigo_lido]['quantidade'] += quantidade_nao_identificada
+                    codigos_nao_identificados[codigo_lido]['linhas'].append(numero_linha)
+            except (InvalidOperation, ValueError):
+                codigos_nao_identificados[codigo_lido]['quantidade'] = None
+                codigos_nao_identificados[codigo_lido]['linhas'].append(numero_linha)
             continue
         item = mapa_itens.get(produto_id)
         if not item:
@@ -173,8 +196,7 @@ def importar_matriz_conferencia(request, codigo):
                 messages.error(request,'A conferência não está mais em andamento.')
                 return redirect('att-conferencia', codigo=codigo)
             if atualizacoes:
-                ItemConferencia.objects.bulk_update(
-                    atualizacoes,
+                ItemConferencia.objects.bulk_update(atualizacoes,
                     ['quantidade_contada','status_contagem','usuario_contagem','data_contagem','motivo_nao_localizado','observacao_nao_localizado','data_atualizacao',]
                 )
             if ajustes:
@@ -187,7 +209,14 @@ def importar_matriz_conferencia(request, codigo):
         for erro in erros[:10]:
             messages.warning(request, erro)
         if len(erros) > 10:
-            messages.warning(request,f'Existem mais {len(erros) - 10} erro(s) ''não exibidos.')
+            messages.warning(request,f'Existem mais {len(erros) - 10} erro(s) não exibidos.')
+    if codigos_nao_identificados:
+        lista_nao_identificados = []
+        for codigo_lido, dados in codigos_nao_identificados.items():
+            lista_nao_identificados.append({
+                'codigo': codigo_lido,'quantidade': (str(dados['quantidade']) if dados['quantidade'] is not None else 'Quantidade inválida'),'linhas': ', '.join(map(str, dados['linhas']))
+            })
+        request.session[f'conferencia_codigos_nao_identificados_{codigo}'] = lista_nao_identificados
     return redirect('att-conferencia', codigo=codigo)
 
 @login_required
@@ -418,7 +447,8 @@ def att_conferencia(request, codigo):
             logger.exception('Erro ao atualizar conferência %s. Ação: %s',conferencia.codigo,acao,)
             messages.error(request,'Erro ao processar a operação. Tente novamente.')
     conferencia.refresh_from_db()
-    return render(request,'conferencias/att.html',{'conferencia': conferencia,})
+    codigos_nao_identificados = request.session.pop(f'conferencia_codigos_nao_identificados_{codigo}',[])
+    return render(request,'conferencias/att.html',{'conferencia': conferencia,'codigos_nao_identificados': codigos_nao_identificados,})
 
 @login_required
 @permission_required('conferencias.change_conferenciaestoque', raise_exception=True)
@@ -502,7 +532,7 @@ def marcar_item_nao_localizado(request, codigo):
     except Exception:
         logger.exception('Erro ao marcar item como não localizado na conferência %s',codigo)
         return JsonResponse({'sucesso': False,'erro': 'Ocorreu um erro ao marcar o produto como não localizado.'}, status=500)
-    
+
 @login_required
 @permission_required('conferencias.change_conferenciaestoque', raise_exception=True)
 @require_POST
@@ -541,7 +571,7 @@ def atualizar_quantidade_conferencia(request, codigo):
             diferenca = (quantidade - item.saldo_sistema_contagem)
             return JsonResponse({'sucesso': True,'mensagem': 'Quantidade atualizada com sucesso.','item_id': item.pk,'quantidade': str(item.quantidade_contada),
                 'saldo_sistema': str(item.saldo_sistema_contagem),'diferenca': str(diferenca),'possui_divergencia': diferenca != 0,'total_leituras': item.total_leituras,
-                'status': item.status_contagem, 
+                'status': item.status_contagem,
             })
     except Exception:
         logger.exception('Erro ao atualizar quantidade da conferência %s',codigo)

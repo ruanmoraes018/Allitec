@@ -51,6 +51,7 @@ class Produto(models.Model):
             ("relatorio_estoque_critico", "Pode acessar relatório de Estoque Crítico."),
             ("relatorio_produtos_sem_movimentacao", "Pode acessar relatório de Produtos Sem Movimentação."),
             ("relatorio_movimentacoes_estoque", "Pode acessar relatório de Movimentação de Estoque."),
+            ('relatorio_sugestao_compras','Relatório de Sugestão de Compras'),
         ]
         constraints = [models.UniqueConstraint(fields=['codigo', 'empresa'], name='unique_codigo_produto_empresa')]
 

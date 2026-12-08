@@ -71,7 +71,7 @@ class EmpresaService:
                 }
             )
             # Geração de Cliente Padrão
-            Cliente.objects.get_or_create(cpf_cnpj='080.681.140-41', empresa=nova_empresa, vinc_fil=filial_criada, avulso='Sim',
+            Cliente.objects.get_or_create(cpf_cnpj='080.681.140-41', empresa=nova_empresa, vinc_fil=filial_criada, avulso=True,
                 defaults={'situacao':'Ativo','pessoa':'Física','ie':'0','razao_social':'CONSUMIDOR','fantasia':'CONSUMIDOR','endereco':nova_empresa.endereco,'cep':nova_empresa.cep,
                     'numero': nova_empresa.numero,'bairro': bairro,'complem': nova_empresa.complem,'cidade': cidade,'uf': estado,'tel': nova_empresa.tel,'email': nova_empresa.email,
                 }

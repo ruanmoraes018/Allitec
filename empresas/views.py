@@ -67,6 +67,8 @@ def lista_empresas_ajax(request):
     except Exception as e:
         return JsonResponse({'results': [], 'error': str(e)})
 
+import traceback
+
 @login_required
 def add_empresa(request):
     error_messages = []
@@ -96,8 +98,13 @@ def add_empresa(request):
         error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro de banco: {str(e)}")
     except ValueError as e:
         error_messages.append(f"<i class='fa-solid fa-xmark'></i> {str(e)}")
+
+
     except Exception as e:
-        error_messages.append(f"<i class='fa-solid fa-xmark'></i> Erro inesperado: {str(e)}")
+        traceback.print_exc()
+        error_messages.append(
+            f"<i class='fa-solid fa-xmark'></i> Erro inesperado: {str(e)}"
+        )
     return render(request, 'empresas/add.html', {'form': form, 'error_messages': error_messages})
 
 @login_required

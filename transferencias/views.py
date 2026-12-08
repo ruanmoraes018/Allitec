@@ -3,14 +3,12 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.http import JsonResponse
-from django.db.models import Q
 from util.permissoes import verifica_permissao
 from util.logs import registrar_log, gerar_alteracoes
-from .models import TransferenciaEstoque
+from .models import TransferenciaEstoque, ItemTransferencia
 from .forms import TransferenciaEstoqueForm
 from django.views.decorators.http import require_GET, require_POST
 from filiais.models import Filial
-from transferencias.models import TransferenciaEstoque, ItemTransferencia
 import json
 from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
@@ -24,22 +22,48 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from weasyprint import HTML
 from django.http import HttpResponse
+from estoques.models import Estoque
 
 @login_required
 @require_GET
 def estoque_padrao_filial(request, codigo):
-    filial = get_object_or_404(Filial, codigo=codigo, empresa=request.user.empresa)
-    est = TransferenciaEstoque._estoque_padrao(filial)
-    return JsonResponse({'codigo': est.codigo if est else None, 'nome': str(est) if est else ''})
+    empresa = request.user.empresa
+    filial = get_object_or_404(Filial,codigo=codigo,empresa=empresa)
+    estoques = Estoque.objects.filter(empresa=empresa,filial=filial).order_by('codigo')
+    padrao = TransferenciaEstoque._estoque_padrao(filial)
+    # Garantir que o estoque padrão pertence à empresa e filial
+    if padrao and (padrao.empresa_id != empresa.pk or padrao.filial_id != filial.pk):
+        padrao = None
+    return JsonResponse({'id': padrao.pk if padrao else None,'codigo': padrao.codigo if padrao else None,'nome': str(padrao) if padrao else '','estoques': [{'id': e.pk,'codigo': e.codigo,'nome': str(e)}
+            for e in estoques
+        ]
+    })
 
 @login_required
 @require_GET
 def saldo_produto_estoque(request):
     empresa = request.user.empresa
+
+    try:
+        estoque_id = int(request.GET.get('estoque') or 0)
+        produto_id = int(request.GET.get('produto') or 0)
+    except (TypeError, ValueError):
+        return JsonResponse({'saldo': '0'}, status=400)
+
     saldo = SaldoEstoque.objects.filter(
-        estoque__codigo=request.GET.get('estoque') or 0, estoque__filial__empresa=empresa, produto_id=request.GET.get('produto') or 0, produto__empresa=empresa,
-    ).values_list('quantidade', flat=True).first() or Decimal('0')
-    return JsonResponse({'saldo': str(saldo)})
+        estoque_id=estoque_id,
+        estoque__empresa=empresa,
+        estoque__filial__empresa=empresa,
+        produto_id=produto_id,
+        produto__empresa=empresa,
+    ).values_list(
+        'quantidade',
+        flat=True
+    ).first()
+
+    return JsonResponse({
+        'saldo': str(saldo if saldo is not None else Decimal('0'))
+    })
 
 def _parse_itens(raw, empresa):
     try: dados = json.loads(raw or '[]')
@@ -282,7 +306,6 @@ def _fmt_br(valor, casas=2):
     txt = f"{Decimal(valor or 0):,.{casas}f}"
     return txt.replace(',', 'X').replace('.', ',').replace('X', '.')
 
-
 def _logo_data_uri(filial):
     if not filial or not filial.logo:
         return None
@@ -302,10 +325,7 @@ def _logo_data_uri(filial):
 @login_required
 def pdf_transferencia(request, codigo):
     empresa = request.user.empresa
-    t = get_object_or_404(
-        TransferenciaEstoque.objects.select_related('filial_origem', 'filial_destino', 'estoque_origem', 'estoque_destino','usuario_criacao', 'usuario_efetivacao'),
-        codigo=codigo, empresa=empresa,
-    )
+    t = get_object_or_404(TransferenciaEstoque.objects.select_related('filial_origem','filial_destino','estoque_origem','estoque_destino','usuario_criacao','usuario_efetivacao'),codigo=codigo,empresa=empresa)
     mostrar_custo = request.GET.get('custo') == '1'
     mostrar_totais = request.GET.get('totais') == '1'
     itens, tot_qtd, tot_custo = [], Decimal('0'), Decimal('0')
@@ -315,13 +335,8 @@ def pdf_transferencia(request, codigo):
         custo_total = custo_unit * i.quantidade
         tot_qtd += i.quantidade
         tot_custo += custo_total
-        itens.append({
-            'codigo': p.codigo,
-            'descricao': p.desc_prod,'unid': p.unidProd.nome_unidade if p.unidProd else '','quantidade': _fmt_br(i.quantidade, 3),'custo_unit': _fmt_br(custo_unit),
-            'custo_total': _fmt_br(custo_total),
-        })
-    html = render_to_string('transferencias/pdf.html', {
-        't': t,'itens': itens,'logo': _logo_data_uri(t.filial_origem),'mostrar_custo': mostrar_custo,'mostrar_totais': mostrar_totais,'tot_itens': len(itens),
+        itens.append({'codigo':p.codigo,'descricao':p.desc_prod,'unid':p.unidProd.nome_unidade,'quantidade':_fmt_br(i.quantidade, 3),'custo_unit':_fmt_br(custo_unit),'custo_total':_fmt_br(custo_total)})
+    html = render_to_string('transferencias/pdf.html', {'t': t,'itens': itens,'logo': _logo_data_uri(t.filial_origem),'mostrar_custo': mostrar_custo,'mostrar_totais': mostrar_totais,'tot_itens': len(itens),
         'tot_qtd': _fmt_br(tot_qtd, 3),'tot_custo': _fmt_br(tot_custo),'emitido_em': timezone.localtime(),'emitido_por': request.user,
     }, request=request)
     pdf = HTML(string=html, base_url=request.build_absolute_uri('/')).write_pdf()

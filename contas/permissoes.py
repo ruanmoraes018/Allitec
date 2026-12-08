@@ -21,7 +21,7 @@ ORDEM_CODENAME = [
     'view_banco','add_banco','change_banco','delete_banco',
     'view_filial','add_filial','change_filial','delete_filial',
     'view_usuario','add_usuario','change_usuario','delete_usuario',
-    'view_produto','add_produto','change_produto','clonar_produto','delete_produto','relatorio_vendas_produto','relatorio_estoque_critico','relatorio_produtos_sem_movimentacao',
+    'view_produto','add_produto','change_produto','clonar_produto','delete_produto','relatorio_vendas_produto','relatorio_estoque_critico','relatorio_produtos_sem_movimentacao','relatorio_sugestao_compras',
     'relatorio_movimentacoes_estoque',
     'view_cliente','add_cliente','change_cliente','delete_cliente',
     'view_fornecedor','add_fornecedor','change_fornecedor','delete_fornecedor',
@@ -79,7 +79,7 @@ GRUPOS_PERMISSOES = OrderedDict({
     'Usuários': ['view_usuario','add_usuario','change_usuario','delete_usuario'],
     'Produtos': [
         'view_produto','add_produto','change_produto','clonar_produto','delete_produto','relatorio_vendas_produto', 'relatorio_estoque_critico','relatorio_produtos_sem_movimentacao',
-        'relatorio_movimentacoes_estoque',
+        'relatorio_movimentacoes_estoque','relatorio_sugestao_compras',
     ],
     'Clientes': ['view_cliente','add_cliente','change_cliente','delete_cliente'],
     'Fornecedores': ['view_fornecedor','add_fornecedor','change_fornecedor','delete_fornecedor'],

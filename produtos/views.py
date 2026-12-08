@@ -388,13 +388,20 @@ def buscar_produtos_ent(request):
     itens_pagina = list(produtos_page.object_list)
     # ---------- estoque usado para o saldo ----------
     # O informado (validado pela empresa) ou, na falta dele, o padrão da filial do usuário
+    # ---------- estoque usado para o saldo ----------
     estoque_saldo = None
     if estoque_param:
-        estoque_saldo = Estoque.objects.filter(codigo=estoque_param, filial__empresa=empresa).first()
+        try:
+            estoque_id = int(estoque_param)
+        except (ValueError, TypeError):
+            return JsonResponse({'erro': 'Identificador de estoque inválido.'}, status=400)
+        estoque_saldo = Estoque.objects.filter(pk=estoque_id,empresa=empresa,filial__empresa=empresa).first()
         if not estoque_saldo:
-            return JsonResponse({'erro': 'Estoque inválido para esta empresa.'}, status=400)
-    elif request.user.filial_user and hasattr(request.user.filial_user, 'estoque'):
-        estoque_saldo = getattr(request.user.filial_user.estoque, 'estoque_padrao', None)
+            return JsonResponse({'erro': 'Estoque não encontrado ou não pertence a esta empresa.'}, status=400)
+    elif request.user.filial_user:
+        estoque_filial = getattr(request.user.filial_user,'estoque',None)
+        if estoque_filial:
+            estoque_saldo = estoque_filial.estoque_padrao
     # Uma query para os saldos de toda a página
     saldos = {}
     if estoque_saldo and itens_pagina:
@@ -788,17 +795,19 @@ def att_produto(request, codigo):
                         cod_sec_dict[idx][campo] = value
             cod_sec_ids = []
             for dados in cod_sec_dict.values():
-                codigo_secundario = (dados.get("codigo", "").strip())
+                codigo_secundario = dados.get("codigo", "").strip()
                 if not codigo_secundario:
                     continue
-                # Verifica se já existe em outro produto da mesma empresa
-                if (CodigoProduto.objects.filter(codigo=codigo_secundario, produto__empresa=empresa).exclude(produto=p).exists()):
-                    messages.warning(request, f"O código '{codigo_secundario}' já está vinculado a outro produto desta empresa.")
+                # Verifica se o código já pertence a outro produto da empresa
+                existe_em_outro_produto = CodigoProduto.objects.filter(codigo=codigo_secundario,empresa=empresa).exclude(produto=p).exists()
+                if existe_em_outro_produto:
+                    messages.warning(request,f"O código '{codigo_secundario}' já está vinculado a outro produto desta empresa.")
                     continue
-                ep, _ = CodigoProduto.objects.get_or_create(produto=p, codigo=codigo_secundario, empresa=empresa)
-                cod_sec_ids.append(ep.id)
-            # Remove códigos antigos não reenviados
-            CodigoProduto.objects.filter(produto=p).exclude(codigo__in=cod_sec_ids).delete()
+                # Recupera o registro existente ou cria um novo
+                codigo_obj, _ = CodigoProduto.objects.get_or_create(produto=p,codigo=codigo_secundario,empresa=empresa)
+                cod_sec_ids.append(codigo_obj.id)
+            # Remove somente os códigos que não foram enviados no formulário
+            CodigoProduto.objects.filter(produto=p,empresa=empresa).exclude(id__in=cod_sec_ids).delete()
             # LOG
             registrar_log(request, "ALTERAR", "Produto", p.desc_prod, f"Alterou o produto: {p.codigo} - {p.desc_prod}", p.id, gerar_alteracoes(it_old, p))
             messages.success(request, 'Produto atualizado com sucesso!')

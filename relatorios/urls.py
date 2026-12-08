@@ -8,4 +8,5 @@ urlpatterns = [
     path('rel.est.crit/',views.relatorio_estoque_critico,name='relatorio-estoque-critico'),
     path('rel.prod.s.mov/',views.relatorio_produtos_sem_movimentacao,name='relatorio-produtos-sem-movimentacao'),
     path('rel.mov.est/',views.relatorio_movimentacoes_estoque,name='relatorio-movimentacoes-estoque'),
+    path('rel.sug.compras/',views.relatorio_sugestao_compras,name='relatorio_sugestao_compras'),
 ]

@@ -16,9 +16,7 @@ $(document).ready(function() {
     });
     $(function () {
         const TEXTOS = {
-            aprovar: 'Você confirma a APROVAÇÃO da transferência (o estoque será movimentado)',
-            cancelar: 'Você confirma o CANCELAMENTO da transferência',
-            excluir: 'Você confirma a EXCLUSÃO da transferência',
+            aprovar: 'Você confirma a APROVAÇÃO da transferência (o estoque será movimentado)',cancelar: 'Você confirma o CANCELAMENTO da transferência',excluir: 'Você confirma a EXCLUSÃO da transferência',
         };
         let timer = null;
         $('#modalAcao').on('show.bs.modal', function (e) {
@@ -56,18 +54,45 @@ $(document).ready(function() {
         const r3 = (n) => Math.round(Number(n) * 1000);          // compara decimais sem erro de ponto flutuante
         const estoqueOrigem = () => $('#id_estoque_origem').val();
         const camposProd = '#id_desc_prodT,#id_marcaProdT,#id_unidProdutoT,#id_grupoProdT,#id_saldoProdT';
-        // ---------- estoque padrão ao escolher a filial ----------
-        function carregarEstoquePadrao(filialSel, estoqueSel) {
-            $(filialSel).on('change', function () {
-                const cod = $(this).val();
-                if (!cod) { $(estoqueSel).val('').trigger('change'); return; }
-                $.get(CFG.urlEstoquePadrao.replace('__COD__', cod))
-                    .done((r) => $(estoqueSel).val(r.codigo ? String(r.codigo) : '').trigger('change'))
-                    .fail(() => toast('Não foi possível carregar o estoque padrão da filial.', 'warning'));
+        // ---------- Estoques da filial ----------
+        function carregarEstoquesFilial(filialSel, estoqueSel) {
+            const $filial = $(filialSel);
+            const $estoque = $(estoqueSel);
+            function atualizarEstoque(codFilial, selecionarPadrao = true) {
+                if (!codFilial) {
+                    $estoque.empty().append(new Option('Selecione uma filial primeiro', '', true, true)).prop('disabled', true).trigger('change');
+                    return;
+                }
+                $.get(CFG.urlEstoquePadrao.replace('__COD__', codFilial)).done(function (r) {
+                    const valorAnterior = $estoque.val();
+                    $estoque.empty().append(new Option('Selecione um estoque', '', false, false));
+                    (r.estoques || []).forEach(function (est) {
+                        $estoque.append(new Option(est.nome.toUpperCase(),String(est.id),false,false));
+                    });
+                    $estoque.prop('disabled', false);
+                    let novoValor = selecionarPadrao ? (r.id ? String(r.id) : '') : valorAnterior;
+                    const existe = $estoque.find('option').filter(function () {
+                        return this.value === novoValor;
+                    }).length > 0;
+                    if (novoValor && !existe) {
+                        novoValor = r.id ? String(r.id) : '';
+                    }
+                    $estoque.val(novoValor).trigger('change');
+                }).fail(function () {
+                    toast('Não foi possível carregar os estoques da filial.', 'error');
+                });
+            }
+            $filial.on('change', function () {
+                atualizarEstoque($(this).val(), true);
             });
+            if ($filial.val()) {
+                atualizarEstoque($filial.val(), false);
+            } else {
+                $estoque.prop('disabled', true);
+            }
         }
-        carregarEstoquePadrao('#id_filial_origem', '#id_estoque_origem');
-        carregarEstoquePadrao('#id_filial_destino', '#id_estoque_destino');
+        carregarEstoquesFilial('#id_filial_origem','#id_estoque_origem');
+        carregarEstoquesFilial('#id_filial_destino','#id_estoque_destino');
         // Trocou o estoque de origem: o produto em edição e os saldos da lista ficam desatualizados
         $('#id_estoque_origem').on('change', function () {
             limparProduto();
@@ -80,10 +105,7 @@ $(document).ready(function() {
             $(camposProd).val('');
         }
         function preencherProduto(p) {
-            prodAtual = {
-                codigo: p.id, descricao: p.desc_prod || '', marca: p.marca || '',
-                unid: p.unidProd || '', saldo: Number(p.estoque_prod) || 0,
-            };
+            prodAtual = {codigo: p.id, descricao: p.desc_prod || '', marca: p.marca || '',unid: p.unidProd || '', saldo: Number(p.estoque_prod) || 0,};
             $('#id_cod_produtoT').val(p.id);
             $('#id_desc_prodT').val(prodAtual.descricao);
             $('#id_marcaProdT').val(prodAtual.marca);
@@ -101,9 +123,7 @@ $(document).ready(function() {
             if (!estoqueOrigem()) { toast('Defina o estoque de origem antes de buscar produtos.', 'warning'); return; }
             buscando = true;
             iniciarLoading();
-            $.ajax({
-                url: CFG.urlBusca, method: 'GET',
-                data: { s: cod, tp: 'cod', estoque: estoqueOrigem(), inc_preco: 0 },
+            $.ajax({url: CFG.urlBusca, method: 'GET', data: { s: cod, tp: 'cod', estoque: estoqueOrigem(), inc_preco: 0 },
                 success: function (response) {
                     const lista = response.produtos || [];
                     const p = lista.find((x) => String(x.id) === cod) || lista[0];   // prefere o código exato
@@ -127,12 +147,7 @@ $(document).ready(function() {
             const termo = $('#busca-desc-termo').val().trim();
             if (termo.length < 2) { toast('Digite ao menos 2 caracteres.', 'warning'); return; }
             buscaPag = page || 1;
-            $.ajax({
-                url: CFG.urlBusca, method: 'GET',
-                data: { s: termo, tp: 'desc', estoque: estoqueOrigem(), inc_preco: 0, num_pag: 10, page: buscaPag },
-                success: renderResultados,
-                error: erroInternet,
-            });
+            $.ajax({url: CFG.urlBusca, method: 'GET',data: { s: termo, tp: 'desc', estoque: estoqueOrigem(), inc_preco: 0, num_pag: 10, page: buscaPag }, success: renderResultados,error: erroInternet,});
         }
         function renderResultados(r) {
             const $tb = $('#tb-busca-prod').empty();
@@ -230,8 +245,7 @@ $(document).ready(function() {
             const reqs = itens.map((i) =>
                 $.get(CFG.urlSaldo, { estoque: est, produto: i.codigo }).done((r) => { i.saldo = parseFloat(r.saldo); })
             );
-            $.when.apply($, reqs).always(render);
-            fecharLoading();
+            $.when.apply($, reqs).always(() => { render(); fecharLoading(); });
         }
         // ---------- reidratar (edição ou POST com erro) ----------
         (function reidratar() {
@@ -262,17 +276,6 @@ $(document).ready(function() {
         }
         $('#btnCriarTransf').on('click', () => abrirConfirmacao(false));
         $('#btnCriarAprovarTransf').on('click', () => abrirConfirmacao(true));
-    });
-    // Estoque padrão da Filial de Origem e Destino
-    $('#id_filial_origem').on('change', function () {
-        $.get(`/transferencias/${this.value}/estoque-padrao/`, function (r) {
-            $('#id_estoque_origem').val(r.id).trigger('change');
-        });
-    });
-    $('#id_filial_destino').on('change', function () {
-        $.get(`/transferencias/${this.value}/estoque-padrao/`, function (r) {
-            $('#id_estoque_destino').val(r.id).trigger('change');
-        });
     });
     // Scanner da Conferência
     // LEITURA PELA CÂMERA
@@ -11469,6 +11472,7 @@ $(document).ready(function() {
         templateSelection: d => d.text, language: lingSel,
         ajax: ajSel2('/estoques/lista_ajax/')
     }).on('select2:open', focSel2);
+    $('.select2-estoque-transf').select2({placeholder: opSel,allowClear: true, templateResult: rendOpt,templateSelection: d => d.text,language: lingSel,width: '100%'}).on('select2:open', focSel2);
 
     // Estoque da conferência: envia a filial junto
     const ajEstoque = ajSel2('/estoques/lista_ajax/');
