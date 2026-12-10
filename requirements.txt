@@ -132,3 +132,4 @@ boto3
 
 # Frontend Tools
 django-sass-processor
+xlrd
