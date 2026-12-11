@@ -95,13 +95,20 @@ class UsuarioCadastroForm(forms.ModelForm):
             self.fields["formas_pagamento"].queryset = FormaPgto.objects.filter(empresa=self.empresa, situacao="Ativo")
             self.fields["tabelas_preco"].queryset = TabelaPreco.objects.filter(empresa=self.empresa)
             self.fields["filiais_permitidas"].queryset = Filial.objects.filter(empresa=self.empresa, situacao="Ativa")
-            if self.instance and self.instance.pk and self.instance.filial_user:
-                self.initial["filial_user"] = str(self.instance.filial_user.codigo)
-                if self.instance.vendedor: self.initial['vendedor'] = str(self.instance.vendedor.codigo)
+            if self.instance and self.instance.pk:
+                # Edição: utiliza os dados do usuário que está sendo editado
+                if self.instance.filial_user:
+                    self.initial["filial_user"] = str(self.instance.filial_user.codigo)
+
+                if self.instance.vendedor:
+                    self.initial["vendedor"] = str(self.instance.vendedor.codigo)
+
             else:
-                # ✅ Se for CRIAÇÃO (Novo Registro): Pré-seleciona a filial do usuário logado
-                if self.user and self.user.filial_user:
-                    self.initial['filial_user'] = str(self.user.filial_user.codigo)
+                # Cadastro: utiliza a filial informada pelo usuário logado
+                usuario_logado = self.initial.get("usuario_logado")
+
+                if usuario_logado and usuario_logado.filial_user:
+                    self.initial["filial_user"] = str(usuario_logado.filial_user.codigo)
         else:
             self.fields["filial_user"].choices = [("", "Escolha uma filial")]
             self.fields['vendedor'].choices = [('', 'Escolha uma opção')]

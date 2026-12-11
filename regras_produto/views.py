@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 import pandas as pd
 from produtos.models import Produto, ProdutoTabela
-from .models import RegraProduto, RegraProdutoItem, CondicaoRegraProduto
+from .models import RegraProduto, RegraProdutoItem, CondicaoRegraProduto, GrupoRegraProduto, BloqueioRegraProduto
 from .forms import RegraProdutoForm, ImportarRegraProdutoForm, RegraProdutoItemForm
 import unicodedata
 from django.http import JsonResponse, HttpResponse
@@ -14,7 +14,7 @@ import json
 from decimal import Decimal, ROUND_UP
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill, Alignment
 import ast
 import operator as op
 from django.db.models import Q
@@ -27,104 +27,807 @@ from tabelas_preco.models import TabelaPreco
 
 ItemFormSet = inlineformset_factory(RegraProduto, RegraProdutoItem, form=RegraProdutoItemForm, extra=0, can_delete=True)
 
-def remove_accents(input_str):
-    nfkd_form = unicodedata.normalize('NFKD', input_str)
-    return ''.join([c for c in nfkd_form if not unicodedata.combining(c)])
+COLUNAS_OBRIGATORIAS = [
+    "codigo",
+    "descricao",
+    "tipo",
+]
 
-COLUNAS_OBRIGATORIAS = ["codigo", "descricao", "tipo", "expressao_json", "ativo",]
+COLUNAS_PLANILHA = [
+    "codigo",
+    "descricao",
+    "tipo",
+    "categoria",
+    "grupo_codigo",
+    "ordem",
+    "formula",
+    "ativo",
+    "itens_json",
+    "condicoes_json",
+    "bloqueios_json",
+]
+
+
+def remove_accents(input_str):
+    nfkd_form = unicodedata.normalize('NFKD', str(input_str))
+    return ''.join(
+        c for c in nfkd_form
+        if not unicodedata.combining(c)
+    )
+
+
+def json_planilha(valor):
+    if valor is None:
+        return ""
+
+    return json.dumps(
+        valor,
+        ensure_ascii=False,
+        default=str
+    )
+
+
+def ler_json_planilha(valor, padrao=None):
+    if padrao is None:
+        padrao = []
+
+    if valor is None or pd.isna(valor):
+        return padrao
+
+    if isinstance(valor, (dict, list)):
+        return valor
+
+    texto = str(valor).strip()
+
+    if not texto:
+        return padrao
+
+    try:
+        return json.loads(texto)
+    except (json.JSONDecodeError, TypeError):
+        raise ValueError("JSON inválido na planilha.")
+
+
+def converter_booleano(valor):
+    if isinstance(valor, bool):
+        return valor
+
+    if valor is None or pd.isna(valor):
+        return None
+
+    valor = str(valor).strip().upper()
+
+    if valor in ("SIM", "S", "TRUE", "1", "ATIVO"):
+        return True
+
+    if valor in ("NÃO", "NAO", "N", "FALSE", "0", "INATIVO"):
+        return False
+
+    raise ValueError(f"Valor de situação inválido: {valor}")
+
+
+def converter_inteiro(valor, padrao=0):
+    if valor is None or pd.isna(valor) or str(valor).strip() == "":
+        return padrao
+
+    numero = float(valor)
+
+    if not numero.is_integer() or numero < 0:
+        raise ValueError(f"Número inteiro inválido: {valor}")
+
+    return int(numero)
 
 @verifica_permissao('regras_produto.view_regraproduto')
 @login_required
 def baixar_modelo_regras(request):
-    colunas = COLUNAS_OBRIGATORIAS
-    df = pd.DataFrame(columns=colunas)
-    df.loc[0] = ["001", "Descrição exemplo", "QTD", "x > 10", True]
-    response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    response["Content-Disposition"] = 'attachment; filename="Modelo Importação Regras de Produto.xlsx"'
-    with pd.ExcelWriter(response, engine='xlsxwriter') as writer: df.to_excel(writer, index=False)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Modelo de Regras"
+
+    ws.append(COLUNAS_PLANILHA)
+
+    exemplo = [
+        "001",
+        "REGRA DE EXEMPLO",
+        "CALCULO",
+        "outro",
+        "",
+        1,
+        '{"operacao": "multiplicar", "valor": 1}',
+        "Sim",
+        "[]",
+        '[{"campo":"largura","operador":">","valor":100,"ordem":1}]',
+        "[]",
+    ]
+
+    ws.append(exemplo)
+
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill(
+            start_color="343A40",
+            end_color="343A40",
+            fill_type="solid"
+        )
+
+    for coluna in ws.columns:
+        ws.column_dimensions[
+            coluna[0].column_letter
+        ].width = 25
+
+    ws.freeze_panes = "A2"
+
+    response = HttpResponse(
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+
+    response["Content-Disposition"] = (
+        'attachment; filename="Modelo_Importacao_Regras.xlsx"'
+    )
+
+    wb.save(response)
+
     return response
 
 @verifica_permissao('regras_produto.view_regraproduto')
 @login_required
 def exportar_regras_produto(request):
+
     empresa = request.user.empresa
+
     wb = Workbook()
     ws = wb.active
-    ws.title = 'regras_produto'
-    # Cabeçalho IGUAL à planilha matriz
-    headers = ['codigo', 'descricao', 'tipo', 'expressao_json', 'ativo']
-    ws.append(headers)
-    # Negrito na primeira linha
-    bold_font = Font(bold=True)
-    for col in range(1, len(headers) + 1):
-        ws.cell(row=1, column=col).font = bold_font
-    regras = RegraProduto.objects.filter(empresa=empresa).order_by('cod_local')
-    for regra in regras:
-        ws.append([regra.codigo, regra.descricao, regra.tipo, json.dumps(regra.expressao_json, ensure_ascii=False) if regra.expressao_json else '', 'Sim' if regra.ativo else 'Não'])
-    response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = (f'attachment; filename=Regras de Produto {empresa.id}.xlsx')
+    ws.title = "Regras de Produto"
+
+    ws.append(COLUNAS_PLANILHA)
+
+    for regra in RegraProduto.objects.filter(
+        empresa=empresa
+    ).select_related("grupo").prefetch_related(
+        "itens__produto",
+        "itens__condicoes",
+        "condicoes",
+        "bloqueios"
+    ).order_by("cod_local"):
+
+        itens = []
+
+        for item in regra.itens.all():
+
+            condicoes_item = [
+                {
+                    "campo": cond.campo,
+                    "operador": cond.operador,
+                    "valor": cond.valor,
+                    "ordem": cond.ordem,
+                }
+                for cond in item.condicoes.all()
+            ]
+
+            itens.append({
+                "produto_codigo": item.produto.codigo,
+                "formula_qtd": item.formula_qtd,
+                "descricao": item.descricao,
+                "prioridade": item.prioridade,
+                "condicoes": condicoes_item,
+            })
+
+        condicoes_regra = [
+            {
+                "campo": cond.campo,
+                "operador": cond.operador,
+                "valor": cond.valor,
+                "ordem": cond.ordem,
+            }
+            for cond in regra.condicoes.filter(item__isnull=True)
+        ]
+
+        bloqueios = [
+            {
+                "mensagem": bloqueio.mensagem,
+                "ativo": bloqueio.ativo,
+            }
+            for bloqueio in regra.bloqueios.all()
+        ]
+
+        ws.append([
+            regra.codigo,
+            regra.descricao,
+            regra.tipo,
+            regra.categoria,
+            regra.grupo.codigo if regra.grupo else "",
+            regra.ordem,
+            json_planilha(regra.formula),
+            "Sim" if regra.ativo else "Não",
+            json_planilha(itens),
+            json_planilha(condicoes_regra),
+            json_planilha(bloqueios),
+        ])
+
+    # Formatação
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill(
+            start_color="343A40",
+            end_color="343A40",
+            fill_type="solid"
+        )
+        cell.alignment = Alignment(horizontal="center")
+
+    for coluna in ws.columns:
+        largura = max(
+            len(str(cell.value or ""))
+            for cell in coluna
+        )
+        ws.column_dimensions[
+            coluna[0].column_letter
+        ].width = min(max(largura + 3, 15), 60)
+
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+
+    response = HttpResponse(
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+
+    response["Content-Disposition"] = (
+        f'attachment; filename="Regras_Produto_Empresa_{empresa.id}.xlsx"'
+    )
+
     wb.save(response)
+
     return response
+
+
+def importar_regras_planilha(arquivo, empresa):
+
+    df = pd.read_excel(arquivo, dtype=object)
+
+    # Normaliza os nomes das colunas
+    df.columns = [
+        str(col).strip().lower()
+        for col in df.columns
+    ]
+
+    faltando = [
+        coluna for coluna in COLUNAS_OBRIGATORIAS
+        if coluna not in df.columns
+    ]
+
+    if faltando:
+        raise ValueError(
+            f"Colunas obrigatórias ausentes: {', '.join(faltando)}"
+        )
+
+    # Colunas adicionais são opcionais para compatibilidade
+    for coluna in COLUNAS_PLANILHA:
+        if coluna not in df.columns:
+            df[coluna] = None
+
+    erros = []
+    registros = []
+    codigos_planilha = set()
+
+    tipos_validos = {
+        escolha[0]
+        for escolha in RegraProduto.Tipo.choices
+    }
+
+    categorias_validas = {
+        escolha[0]
+        for escolha in RegraProduto._meta.get_field("categoria").choices
+    }
+
+    operadores_validos = {
+        escolha[0]
+        for escolha in CondicaoRegraProduto.Operador.choices
+    }
+
+    # ==========================================================
+    # PRIMEIRA ETAPA: VALIDA TODA A PLANILHA
+    # ==========================================================
+
+    for indice, row in df.iterrows():
+
+        linha = indice + 2
+
+        try:
+            codigo = str(row["codigo"]).strip().upper()
+            descricao = str(row["descricao"]).strip()
+            tipo = str(row["tipo"]).strip().upper()
+
+            if not codigo or codigo.lower() == "nan":
+                raise ValueError("Código não informado.")
+
+            if not descricao or descricao.lower() == "nan":
+                raise ValueError("Descrição não informada.")
+
+            if tipo not in tipos_validos:
+                raise ValueError(
+                    f"Tipo inválido: {tipo}. "
+                    f"Tipos aceitos: {', '.join(sorted(tipos_validos))}."
+                )
+
+            if codigo in codigos_planilha:
+                raise ValueError(
+                    f"Código duplicado na planilha: {codigo}."
+                )
+
+            codigos_planilha.add(codigo)
+
+            # Categoria
+            categoria = row["categoria"]
+
+            if (
+                categoria is None
+                or pd.isna(categoria)
+                or str(categoria).strip() == ""
+            ):
+                categoria = "outro"
+            else:
+                categoria = str(categoria).strip().lower()
+
+            if categoria not in categorias_validas:
+                raise ValueError(
+                    f"Categoria inválida: {categoria}."
+                )
+
+            # Grupo
+            grupo_codigo = row["grupo_codigo"]
+
+            if (
+                grupo_codigo is not None
+                and not pd.isna(grupo_codigo)
+            ):
+                grupo_codigo = str(grupo_codigo).strip().upper()
+            else:
+                grupo_codigo = ""
+
+            grupo = None
+
+            if grupo_codigo:
+                grupo = GrupoRegraProduto.objects.filter(
+                    empresa=empresa,
+                    codigo=grupo_codigo
+                ).first()
+
+            # Ordem
+            ordem = converter_inteiro(row["ordem"])
+
+            # Ativo
+            ativo = converter_booleano(row["ativo"])
+
+            if ativo is None:
+                ativo = True
+
+            # Fórmula
+            formula_valor = row["formula"]
+
+            if (
+                formula_valor is None
+                or pd.isna(formula_valor)
+                or str(formula_valor).strip() == ""
+            ):
+                formula = None
+            else:
+                formula = ler_json_planilha(formula_valor)
+
+            # Itens
+            itens = ler_json_planilha(
+                row["itens_json"],
+                padrao=[]
+            )
+
+            # Condições da regra
+            condicoes = ler_json_planilha(
+                row["condicoes_json"],
+                padrao=[]
+            )
+
+            # Bloqueios
+            bloqueios = ler_json_planilha(
+                row["bloqueios_json"],
+                padrao=[]
+            )
+
+            if not isinstance(itens, list):
+                raise ValueError(
+                    "itens_json precisa ser uma lista JSON."
+                )
+
+            if not isinstance(condicoes, list):
+                raise ValueError(
+                    "condicoes_json precisa ser uma lista JSON."
+                )
+
+            if not isinstance(bloqueios, list):
+                raise ValueError(
+                    "bloqueios_json precisa ser uma lista JSON."
+                )
+
+            # --------------------------------------------------
+            # VALIDAÇÃO DOS ITENS E PRODUTOS
+            # --------------------------------------------------
+
+            itens_validos = []
+
+            for item in itens:
+
+                if not isinstance(item, dict):
+                    raise ValueError(
+                        "Item inválido em itens_json."
+                    )
+
+                produto_codigo = str(
+                    item.get("produto_codigo", "")
+                ).strip()
+
+                if not produto_codigo:
+                    raise ValueError(
+                        "Existe um item sem código de produto."
+                    )
+
+                produto = Produto.objects.filter(
+                    empresa=empresa,
+                    codigo=produto_codigo
+                ).first()
+
+                # Produto não encontrado:
+                # ignora somente este vínculo.
+                # A regra continuará sendo importada.
+                if not produto:
+                    continue
+
+                item["_produto"] = produto
+
+                condicoes_item = item.get("condicoes", [])
+
+                if not isinstance(condicoes_item, list):
+                    raise ValueError(
+                        f"Condições inválidas no produto {produto_codigo}."
+                    )
+
+                for cond in condicoes_item:
+
+                    if not isinstance(cond, dict):
+                        raise ValueError(
+                            "Condição de item inválida."
+                        )
+
+                    if not cond.get("campo"):
+                        raise ValueError(
+                            "Campo da condição não informado."
+                        )
+
+                    if cond.get("operador") not in operadores_validos:
+                        raise ValueError(
+                            f"Operador inválido: {cond.get('operador')}."
+                        )
+
+                    if "valor" not in cond:
+                        raise ValueError(
+                            "Valor da condição não informado."
+                        )
+
+                itens_validos.append(item)
+
+            # Mantém somente os itens cujos produtos existem
+            itens = itens_validos
+
+            # --------------------------------------------------
+            # VALIDAÇÃO DAS CONDIÇÕES DA REGRA
+            # --------------------------------------------------
+
+            for cond in condicoes:
+
+                if not isinstance(cond, dict):
+                    raise ValueError(
+                        "Condição da regra inválida."
+                    )
+
+                if not cond.get("campo"):
+                    raise ValueError(
+                        "Campo da condição não informado."
+                    )
+
+                if cond.get("operador") not in operadores_validos:
+                    raise ValueError(
+                        f"Operador inválido: {cond.get('operador')}."
+                    )
+
+                if "valor" not in cond:
+                    raise ValueError(
+                        "Valor da condição não informado."
+                    )
+
+            # --------------------------------------------------
+            # VALIDAÇÃO DOS BLOQUEIOS
+            # --------------------------------------------------
+
+            for bloqueio in bloqueios:
+
+                if not isinstance(bloqueio, dict):
+                    raise ValueError(
+                        "Bloqueio inválido."
+                    )
+
+                if not str(
+                    bloqueio.get("mensagem", "")
+                ).strip():
+                    raise ValueError(
+                        "Mensagem do bloqueio não informada."
+                    )
+
+            # --------------------------------------------------
+            # ARMAZENA OS DADOS VALIDADOS
+            # --------------------------------------------------
+
+            registros.append({
+                "codigo": codigo,
+                "descricao": descricao,
+                "tipo": tipo,
+                "categoria": categoria,
+                "grupo": grupo,
+                "grupo_codigo": grupo_codigo,
+                "ordem": ordem,
+                "formula": formula,
+                "ativo": ativo,
+                "itens": itens,
+                "condicoes": condicoes,
+                "bloqueios": bloqueios,
+            })
+
+        except Exception as e:
+            erros.append(
+                f"Linha {linha}: {str(e)}"
+            )
+
+    # Se houver qualquer erro de validação, interrompe
+    if erros:
+        raise ValueError("\n".join(erros))
+
+    # ==========================================================
+    # SEGUNDA ETAPA: GRAVAÇÃO ATÔMICA
+    # ==========================================================
+
+    with transaction.atomic():
+
+        for dados in registros:
+
+            # --------------------------------------------------
+            # LOCALIZA OU CRIA O GRUPO
+            # --------------------------------------------------
+
+            grupo = dados["grupo"]
+
+            if not grupo and dados["grupo_codigo"]:
+
+                grupo, _ = GrupoRegraProduto.objects.get_or_create(
+                    empresa=empresa,
+                    codigo=dados["grupo_codigo"],
+                    defaults={
+                        "descricao": dados["grupo_codigo"],
+                        "ordem": 0,
+                        "ativo": True,
+                    }
+                )
+
+            # --------------------------------------------------
+            # CRIA OU ATUALIZA A REGRA
+            # --------------------------------------------------
+
+            regra, criada = RegraProduto.objects.update_or_create(
+                empresa=empresa,
+                codigo=dados["codigo"],
+                defaults={
+                    "descricao": dados["descricao"],
+                    "tipo": dados["tipo"],
+                    "categoria": dados["categoria"],
+                    "grupo": grupo,
+                    "ordem": dados["ordem"],
+                    "formula": dados["formula"],
+                    "ativo": dados["ativo"],
+                }
+            )
+
+            # --------------------------------------------------
+            # REMOVE OS RELACIONAMENTOS ANTIGOS
+            # --------------------------------------------------
+
+            regra.itens.all().delete()
+            regra.condicoes.all().delete()
+            regra.bloqueios.all().delete()
+
+            # --------------------------------------------------
+            # RECRIA OS ITENS E SUAS CONDIÇÕES
+            # --------------------------------------------------
+
+            for item_data in dados["itens"]:
+
+                item = RegraProdutoItem.objects.create(
+                    regra=regra,
+                    produto=item_data["_produto"],
+                    formula_qtd=str(
+                        item_data.get("formula_qtd", "1")
+                    ),
+                    descricao=str(
+                        item_data.get("descricao", "")
+                    ),
+                    prioridade=converter_inteiro(
+                        item_data.get("prioridade", 0)
+                    )
+                )
+
+                for cond in item_data.get("condicoes", []):
+
+                    CondicaoRegraProduto.objects.create(
+                        item=item,
+                        campo=str(cond["campo"]),
+                        operador=cond["operador"],
+                        valor=cond["valor"],
+                        ordem=converter_inteiro(
+                            cond.get("ordem", 0)
+                        )
+                    )
+
+            # --------------------------------------------------
+            # CONDIÇÕES DIRETAMENTE VINCULADAS À REGRA
+            # --------------------------------------------------
+
+            for cond in dados["condicoes"]:
+
+                CondicaoRegraProduto.objects.create(
+                    regra=regra,
+                    campo=str(cond["campo"]),
+                    operador=cond["operador"],
+                    valor=cond["valor"],
+                    ordem=converter_inteiro(
+                        cond.get("ordem", 0)
+                    )
+                )
+
+            # --------------------------------------------------
+            # BLOQUEIOS
+            # --------------------------------------------------
+
+            for bloqueio in dados["bloqueios"]:
+
+                BloqueioRegraProduto.objects.create(
+                    regra=regra,
+                    mensagem=str(bloqueio["mensagem"]),
+                    ativo=converter_booleano(
+                        bloqueio.get("ativo", True)
+                    )
+                )
+
+    return len(registros)
+
 
 @verifica_permissao('regras_produto.view_regraproduto')
 @login_required
-@transaction.atomic
 def lista_regras(request):
+
     empresa = request.user.empresa
+
+    if not empresa:
+        messages.error(request, "Usuário sem empresa vinculada.")
+        return redirect("/")
+
     if request.method == "POST":
-        form = ImportarRegraProdutoForm(request.POST, request.FILES)
+
+        form = ImportarRegraProdutoForm(
+            request.POST,
+            request.FILES
+        )
+
         if form.is_valid():
+
             arquivo = form.cleaned_data["arquivo"]
-            try: df = pd.read_excel(arquivo)
-            except Exception:
-                messages.error(request, "Erro ao ler o arquivo Excel. Tente novamente a importação.")
+
+            try:
+                quantidade = importar_regras_planilha(
+                    arquivo=arquivo,
+                    empresa=empresa
+                )
+
+                messages.success(
+                    request,
+                    f"{quantidade} regra(s) importada(s) com sucesso!"
+                )
+
                 return redirect("lista-regras")
-            colunas_faltando = [col for col in COLUNAS_OBRIGATORIAS if col not in df.columns]
-            if colunas_faltando:
-                messages.error(request, f"Colunas obrigatórias ausentes: {', '.join(colunas_faltando)}.")
-                return redirect("lista-regras")
-            erros = []
-            for idx, row in df.iterrows():
-                linha = idx + 2
-                for col in COLUNAS_OBRIGATORIAS:
-                    if pd.isna(row[col]) or str(row[col]).strip() == "":
-                        erros.append(f"Linha {linha}: coluna '{col}' está vazia.")
-                if row["tipo"] not in ["QTD", "SELECAO"]: erros.append(f"Linha {linha}: tipo inválido ({row['tipo']}).")
-            if erros:
-                for erro in erros:
-                    messages.error(request, erro)
-                return redirect("lista-regras")
-            for _, row in df.iterrows():
-                RegraProduto.objects.update_or_create(empresa=empresa,codigo=row["codigo"],defaults={"descricao":row["descricao"],"tipo":row["tipo"],"expressao_json":row["expressao_json"],
-                    "ativo":bool(row["ativo"])
-                })
-            messages.success(request, "Regras de produto importadas com sucesso!")
-            return redirect("lista-regras")
-    form = ImportarRegraProdutoForm()
-    s = request.GET.get('s')
-    tp = request.GET.get('tp')
-    sit = request.GET.get('sit')
-    tipo = request.GET.get('tipo')
-    reg = request.GET.get('reg', '10')
-    regras = RegraProduto.objects.filter(empresa=empresa)
-    if tp == 'desc' and s:
-        norm_s = remove_accents(s).lower()
-        regras = regras.filter(descricao__icontains=norm_s).order_by('descricao')
-    elif tp == 'cod' and s:
-        try: regras = regras.filter(codigo__iexact=s).order_by('descricao')
-        except ValueError: regras = RegraProduto.objects.none()
-    if sit == 'ativo': regras = regras.filter(ativo=True)
-    elif sit == 'inativo': regras = regras.filter(ativo=False)
-    if tipo == 'qtd': regras = regras.filter(tipo='QTD')
-    elif tipo == 'selecao': regras = regras.filter(tipo='SELECAO')
-    if reg == 'todos': num_pagina = regras.count() or 1
+
+            except ValueError as e:
+                messages.error(
+                    request,
+                    f"Erro na importação: {str(e)}"
+                )
+
+            except Exception as e:
+                messages.error(
+                    request,
+                    f"Erro inesperado durante a importação: {str(e)}"
+                )
+
+        else:
+            messages.error(
+                request,
+                "Verifique o arquivo selecionado."
+            )
+
     else:
-        try: num_pagina = int(reg) if int(reg) > 0 else 10
-        except ValueError: num_pagina = 10
+        form = ImportarRegraProdutoForm()
+
+    s = request.GET.get("s", "").strip()
+    tp = request.GET.get("tp")
+    sit = request.GET.get("sit")
+    tipo = request.GET.get("tipo")
+    reg = request.GET.get("reg", "10")
+
+    regras = RegraProduto.objects.filter(
+        empresa=empresa
+    ).select_related("grupo")
+
+    if tp == "desc" and s:
+        regras = regras.filter(
+            descricao__icontains=s
+        ).order_by("descricao")
+
+    elif tp == "cod" and s:
+        regras = regras.filter(
+            codigo__iexact=s
+        ).order_by("codigo")
+
+    if sit == "ativo":
+        regras = regras.filter(ativo=True)
+
+    elif sit == "inativo":
+        regras = regras.filter(ativo=False)
+
+    if tipo == "selecao":
+        regras = regras.filter(tipo="SELECAO")
+
+    elif tipo == "calculo":
+        regras = regras.filter(tipo="CALCULO")
+
+    elif tipo == "adicional":
+        regras = regras.filter(tipo="ADICIONAL")
+
+    elif tipo == "validacao":
+        regras = regras.filter(tipo="VALIDACAO")
+
+    if reg == "todos":
+        num_pagina = regras.count() or 1
+    else:
+        try:
+            num_pagina = int(reg)
+            if num_pagina <= 0:
+                num_pagina = 10
+        except (ValueError, TypeError):
+            num_pagina = 10
+
     paginator = Paginator(regras, num_pagina)
-    page = request.GET.get('page')
-    regras = paginator.get_page(page)
-    return render(request, 'regras_produto/lista.html', {'regras': regras, 'form_importacao': form, 's': s, 'tp': tp, 'sit': sit, 'tipo': tipo, 'reg': reg,})
+
+    regras = paginator.get_page(
+        request.GET.get("page")
+    )
+
+    context = {
+        "regras": regras,
+        "form_importacao": form,
+        "s": s,
+        "tp": tp,
+        "sit": sit,
+        "tipo": tipo,
+        "reg": reg,
+    }
+
+    return render(
+        request,
+        "regras_produto/lista.html",
+        context
+    )
 
 @login_required
 def lista_regras_ajax(request):
